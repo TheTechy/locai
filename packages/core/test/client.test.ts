@@ -1,0 +1,503 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { LocaiClient } from '../src/client';
+import { DEFAULT_SYSTEM_PROMPT } from '../src/types';
+import type { CoreEvent, ToolCall, ToolResult } from '../src/types';
+
+/** SSE body in which the model requests two tool calls. */
+const TWO_TOOL_CALLS_SSE =
+	'data: ' +
+	JSON.stringify({
+		choices: [
+			{
+				delta: {
+					tool_calls: [
+						{ index: 0, id: 'call_1', function: { name: 'ask_user', arguments: '{}' } },
+						{ index: 1, id: 'call_2', function: { name: 'write_file', arguments: '{}' } },
+					],
+				},
+			},
+		],
+	}) +
+	'\n\ndata: [DONE]\n\n';
+
+test('cancelling while a tool waits for the user stops the tool loop', { timeout: 2000 }, async () => {
+	let requests = 0;
+	const fakeFetch = (async () => {
+		requests++;
+		return new Response(TWO_TOOL_CALLS_SSE, { status: 200 });
+	}) as typeof fetch;
+
+	const client = new LocaiClient({ endpoint: 'http://localhost:8080', model: 'm', fetch: fakeFetch });
+	const events: CoreEvent['type'][] = [];
+	client.on('*', (e) => events.push(e.type));
+
+	const executed: string[] = [];
+	let toolStarted!: () => void;
+	const started = new Promise<void>((resolve) => (toolStarted = resolve));
+
+	// Stands in for an approval card: settles only when the request is cancelled.
+	client.setToolExecutor((call: ToolCall, signal: AbortSignal) => {
+		executed.push(call.name);
+		toolStarted();
+		return new Promise<ToolResult>((resolve) => {
+			signal.addEventListener('abort', () =>
+				resolve({ callId: call.id, name: call.name, content: 'cancelled', isError: true })
+			);
+		});
+	});
+
+	const sending = client.send({ text: 'hi' });
+	await started;
+	client.cancel();
+	await sending;
+
+	assert.deepEqual(executed, ['ask_user'], 'remaining tool calls are not executed');
+	assert.equal(requests, 1, 'no further request is sent to the model');
+	assert.ok(events.includes('done'), 'done is emitted so the UI ends the stream');
+	assert.ok(!events.includes('error'), 'a user cancel is not reported as an error');
+});
+
+test('tool calls run in order when not cancelled', { timeout: 2000 }, async () => {
+	let requests = 0;
+	const fakeFetch = (async () => {
+		requests++;
+		const body = requests === 1 ? TWO_TOOL_CALLS_SSE : 'data: [DONE]\n\n';
+		return new Response(body, { status: 200 });
+	}) as typeof fetch;
+
+	const client = new LocaiClient({ endpoint: 'http://localhost:8080', model: 'm', fetch: fakeFetch });
+	const executed: string[] = [];
+	client.setToolExecutor(async (call) => {
+		executed.push(call.name);
+		return { callId: call.id, name: call.name, content: 'ok', isError: false };
+	});
+
+	await client.send({ text: 'hi' });
+
+	assert.deepEqual(executed, ['ask_user', 'write_file']);
+	assert.equal(requests, 2, 'results are sent back to the model');
+});
+
+// ---- history stays well-formed however a turn ends ------------------------
+
+function sseEvent(delta: Record<string, unknown>): string {
+	return 'data: ' + JSON.stringify({ choices: [{ delta }] }) + '\n\n';
+}
+
+/** Response whose body streams `chunks`, then stays open until aborted. */
+function hangingResponse(chunks: string[], signal: AbortSignal | null | undefined): Response {
+	const encoder = new TextEncoder();
+	const body = new ReadableStream<Uint8Array>({
+		start(controller) {
+			for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
+			signal?.addEventListener('abort', () => controller.error(new Error('Request aborted')));
+		},
+	});
+	return new Response(body, { status: 200 });
+}
+
+/** Tool executor that settles only when the request is cancelled. */
+function waitingExecutor(onStart: () => void) {
+	return (call: ToolCall, signal: AbortSignal) => {
+		onStart();
+		return new Promise<ToolResult>((resolve) => {
+			signal.addEventListener('abort', () =>
+				resolve({ callId: call.id, name: call.name, content: 'declined', isError: true })
+			);
+		});
+	};
+}
+
+/** Roles and tool-call links, for comparing histories at a glance. */
+function shape(client: LocaiClient): string[] {
+	return client.getHistory().map((m) => {
+		if (m.toolCalls) return `assistant calls ${m.toolCalls.map((c) => c.id).join(',')}`;
+		if (m.role === 'tool') return `tool ${m.toolCallId}: ${m.content}`;
+		return `${m.role}: ${m.content}`;
+	});
+}
+
+test('cancel mid-reply keeps the partial reply and ends without an error', { timeout: 2000 }, async () => {
+	let streaming!: () => void;
+	const started = new Promise<void>((resolve) => (streaming = resolve));
+	const fakeFetch = (async (_url: unknown, init?: RequestInit) => {
+		streaming();
+		return hangingResponse([sseEvent({ content: 'Partial ans' })], init?.signal);
+	}) as typeof fetch;
+
+	const client = new LocaiClient({ endpoint: 'http://localhost:8080', model: 'm', fetch: fakeFetch });
+	const events: CoreEvent['type'][] = [];
+	client.on('*', (e) => events.push(e.type));
+
+	const sending = client.send({ text: 'question' });
+	await started;
+	await new Promise((resolve) => setTimeout(resolve, 10)); // let the first chunk arrive
+	client.cancel();
+	await sending;
+
+	assert.deepEqual(shape(client), ['user: question', 'assistant: Partial ans']);
+	assert.ok(events.includes('done'));
+	assert.ok(!events.includes('error'));
+});
+
+test('a request that fails before any reply leaves no dangling user message', { timeout: 2000 }, async () => {
+	const fakeFetch = (async () => new Response('boom', { status: 500 })) as typeof fetch;
+	const client = new LocaiClient({ endpoint: 'http://localhost:8080', model: 'm', fetch: fakeFetch });
+	const events: CoreEvent['type'][] = [];
+	client.on('*', (e) => events.push(e.type));
+
+	await client.send({ text: 'question' });
+
+	assert.deepEqual(shape(client), []);
+	assert.ok(events.includes('error'), 'the failure is still reported');
+});
+
+test('cancel during tool execution answers every tool call', { timeout: 2000 }, async () => {
+	const fakeFetch = (async () => new Response(TWO_TOOL_CALLS_SSE, { status: 200 })) as typeof fetch;
+	const client = new LocaiClient({ endpoint: 'http://localhost:8080', model: 'm', fetch: fakeFetch });
+	let toolStarted!: () => void;
+	const started = new Promise<void>((resolve) => (toolStarted = resolve));
+	client.setToolExecutor(waitingExecutor(toolStarted));
+
+	const sending = client.send({ text: 'question' });
+	await started;
+	client.cancel();
+	await sending;
+
+	assert.deepEqual(shape(client), [
+		'user: question',
+		'assistant calls call_1,call_2',
+		'tool call_1: declined',
+		'tool call_2: Not run: the request was cancelled.',
+	]);
+});
+
+test('at the tool-call limit the model is asked for a final answer without tools', { timeout: 2000 }, async () => {
+	const bodies: any[] = [];
+	const fakeFetch = (async (_url: unknown, init?: RequestInit) => {
+		bodies.push(JSON.parse(init?.body as string));
+		// The model keeps asking for tools until tools are switched off.
+		const body = bodies.at(-1).tool_choice === 'none'
+			? sseEvent({ content: 'Here is what I found.' }) + 'data: [DONE]\n\n'
+			: TWO_TOOL_CALLS_SSE;
+		return new Response(body, { status: 200 });
+	}) as typeof fetch;
+	const client = new LocaiClient({
+		endpoint: 'http://localhost:8080',
+		model: 'm',
+		fetch: fakeFetch,
+		maxToolIterations: 1,
+	});
+	client.setToolExecutor(async (call) => ({ callId: call.id, name: call.name, content: 'ok', isError: false }));
+	const events: CoreEvent['type'][] = [];
+	client.on('*', (e) => events.push(e.type));
+
+	await client.send({ text: 'question' });
+
+	assert.deepEqual(shape(client), [
+		'user: question',
+		'assistant calls call_1,call_2',
+		'tool call_1: ok',
+		'tool call_2: ok',
+		'assistant calls call_1,call_2',
+		'tool call_1: Not run: the tool-call limit was reached. Answer with what you have so far.',
+		'tool call_2: Not run: the tool-call limit was reached. Answer with what you have so far.',
+		'assistant: Here is what I found.',
+	]);
+	assert.equal(bodies.length, 3);
+	assert.equal(bodies[2].tool_choice, 'none');
+	assert.equal(bodies[0].tool_choice, undefined, 'earlier requests leave tool choice to the model');
+	assert.ok(events.includes('done'));
+	assert.ok(!events.includes('error'));
+});
+
+test('a server that ignores tool_choice none still ends with an error and valid history', { timeout: 2000 }, async () => {
+	const fakeFetch = (async () => new Response(TWO_TOOL_CALLS_SSE, { status: 200 })) as typeof fetch;
+	const client = new LocaiClient({
+		endpoint: 'http://localhost:8080',
+		model: 'm',
+		fetch: fakeFetch,
+		maxToolIterations: 1,
+	});
+	client.setToolExecutor(async (call) => ({ callId: call.id, name: call.name, content: 'ok', isError: false }));
+	const errors: string[] = [];
+	client.on('error', (e) => {
+		if (e.type === 'error') errors.push(e.error.message);
+	});
+
+	await client.send({ text: 'question' });
+
+	assert.equal(errors.length, 1);
+	assert.match(errors[0], /Stopped after 1 tool-call iterations/);
+	const answered = new Set(client.getHistory().filter((m) => m.role === 'tool').map((m) => m.toolCallId));
+	for (const message of client.getHistory()) {
+		for (const call of message.toolCalls ?? []) assert.ok(answered.has(call.id));
+	}
+	const calls = client.getHistory().flatMap((m) => m.toolCalls ?? []);
+	const results = client.getHistory().filter((m) => m.role === 'tool');
+	assert.equal(results.length, calls.length, 'every tool call has exactly one result');
+});
+
+test('a new send waits for the cancelled one before adding to history', { timeout: 2000 }, async () => {
+	let requests = 0;
+	const fakeFetch = (async () => {
+		requests++;
+		const body = requests === 1 ? TWO_TOOL_CALLS_SSE : sseEvent({ content: 'answer' }) + 'data: [DONE]\n\n';
+		return new Response(body, { status: 200 });
+	}) as typeof fetch;
+	const client = new LocaiClient({ endpoint: 'http://localhost:8080', model: 'm', fetch: fakeFetch });
+	let toolStarted!: () => void;
+	const started = new Promise<void>((resolve) => (toolStarted = resolve));
+	client.setToolExecutor(waitingExecutor(toolStarted));
+
+	const first = client.send({ text: 'first' });
+	await started;
+	const second = client.send({ text: 'second' });
+	await Promise.all([first, second]);
+
+	assert.deepEqual(shape(client), [
+		'user: first',
+		'assistant calls call_1,call_2',
+		'tool call_1: declined',
+		'tool call_2: Not run: the request was cancelled.',
+		'user: second',
+		'assistant: answer',
+	]);
+});
+
+test('clearing mid-reply stops the reply and leaves the history empty', { timeout: 2000 }, async () => {
+	// Streams one token, then stays open until the request is aborted.
+	const fakeFetch = (async (_url: unknown, init?: RequestInit) => {
+		const body = new ReadableStream<Uint8Array>({
+			start(controller) {
+				controller.enqueue(new TextEncoder().encode(sseEvent({ content: 'partial' })));
+				init?.signal?.addEventListener('abort', () => controller.error(new Error('aborted')));
+			},
+		});
+		return new Response(body, { status: 200 });
+	}) as typeof fetch;
+	const client = new LocaiClient({ endpoint: 'http://localhost:8080', model: 'm', fetch: fakeFetch });
+	const events: string[] = [];
+	client.on('*', (e) => events.push(e.type));
+	const firstToken = new Promise<void>((resolve) => client.on('token', () => resolve()));
+
+	const sending = client.send({ text: 'hi' });
+	await firstToken;
+	await client.clearHistory();
+	events.push('cleared');
+	await sending;
+
+	assert.deepEqual(shape(client), []);
+	assert.deepEqual(events, ['token', 'done', 'settled', 'cleared'], 'the reply has ended by the time clearing finishes');
+});
+
+test('a message sent while clearing starts the new conversation', { timeout: 2000 }, async () => {
+	let requests = 0;
+	const fakeFetch = (async () => {
+		requests++;
+		const body = requests === 1 ? TWO_TOOL_CALLS_SSE : sseEvent({ content: 'answer' }) + 'data: [DONE]\n\n';
+		return new Response(body, { status: 200 });
+	}) as typeof fetch;
+	const client = new LocaiClient({ endpoint: 'http://localhost:8080', model: 'm', fetch: fakeFetch });
+	let toolStarted!: () => void;
+	const started = new Promise<void>((resolve) => (toolStarted = resolve));
+	client.setToolExecutor(waitingExecutor(toolStarted));
+
+	const first = client.send({ text: 'first' });
+	await started;
+	const clearing = client.clearHistory();
+	const second = client.send({ text: 'second' });
+	await Promise.all([first, clearing, second]);
+
+	assert.deepEqual(shape(client), ['user: second', 'assistant: answer']);
+});
+
+test('text before and after tool calls streams as separate paragraphs', async () => {
+	let requests = 0;
+	const toolCall = sseEvent({ tool_calls: [{ index: 0, id: 'c', function: { name: 'grep', arguments: '{}' } }] });
+	const bodies = [
+		sseEvent({ content: 'Let me ' }) + sseEvent({ content: 'look.' }) + toolCall,
+		toolCall, // says nothing, so adds no gap
+		sseEvent({ content: 'Found ' }) + sseEvent({ content: 'it.' }),
+	];
+	const client = new LocaiClient({
+		endpoint: 'http://localhost:8080',
+		model: 'm',
+		fetch: (async () => new Response(bodies[requests++] + 'data: [DONE]\n\n')) as typeof fetch,
+	});
+	client.setToolExecutor(async (call) => ({ callId: call.id, name: call.name, content: 'ok', isError: false }));
+	let streamed = '';
+	client.on('token', (e) => {
+		if (e.type === 'token') streamed += e.token;
+	});
+
+	await client.send({ text: 'hi' });
+
+	assert.equal(streamed, 'Let me look.\n\nFound it.');
+	assert.equal(client.getHistory().at(-1)?.content, 'Found it.', 'the gap is for display only');
+});
+
+// ---- settings changes --------------------------------------------------------
+
+/** Fake fetch that records each request's URL and parsed body. */
+function recordingFetch(): { fetch: typeof fetch; requests: Array<{ url: string; body: any }> } {
+	const requests: Array<{ url: string; body: any }> = [];
+	const fakeFetch = (async (url: unknown, init?: RequestInit) => {
+		requests.push({ url: String(url), body: JSON.parse(init?.body as string) });
+		return new Response('data: {"choices":[{"delta":{"content":"ok"}}]}\n\ndata: [DONE]\n\n', {
+			status: 200,
+		});
+	}) as typeof fetch;
+	return { fetch: fakeFetch, requests };
+}
+
+test('updated settings apply to the next request', async () => {
+	const { fetch, requests } = recordingFetch();
+	const client = new LocaiClient({
+		endpoint: 'http://old-host:8080',
+		model: 'old-model',
+		temperature: 0.7,
+		maxTokens: 100,
+		fetch,
+	});
+
+	client.updateSettings({
+		endpoint: 'http://new-host:9090',
+		model: 'new-model',
+		temperature: 0.2,
+		maxTokens: 500,
+		systemPrompt: 'custom prompt',
+	});
+	await client.send({ text: 'hi' });
+
+	const [request] = requests;
+	assert.equal(request.url, 'http://new-host:9090/v1/chat/completions');
+	assert.equal(request.body.model, 'new-model');
+	assert.equal(request.body.temperature, 0.2);
+	assert.equal(request.body.max_tokens, 500);
+	assert.deepEqual(request.body.messages[0], { role: 'system', content: 'custom prompt' });
+});
+
+test('with no model set, the request leaves the choice to the server', async () => {
+	const { fetch, requests } = recordingFetch();
+	const client = new LocaiClient({ endpoint: 'http://localhost:8080', model: '', fetch });
+
+	await client.send({ text: 'hi' });
+
+	assert.equal('model' in requests[0].body, false);
+});
+
+test('an unset system prompt restores the default', async () => {
+	const { fetch, requests } = recordingFetch();
+	const client = new LocaiClient({
+		endpoint: 'http://localhost:8080',
+		model: 'm',
+		systemPrompt: 'custom prompt',
+		fetch,
+	});
+
+	client.updateSettings({ endpoint: 'http://localhost:8080', model: 'm', systemPrompt: undefined });
+	await client.send({ text: 'hi' });
+
+	assert.equal(requests[0].body.messages[0].content, DEFAULT_SYSTEM_PROMPT);
+});
+
+test('project instructions are sent with the system prompt, and can be removed', async () => {
+	const { fetch, requests } = recordingFetch();
+	const settings = { endpoint: 'http://localhost:8080', model: 'm', systemPrompt: 'custom prompt' };
+	const client = new LocaiClient({ ...settings, fetch });
+
+	client.updateSettings({ ...settings, projectInstructions: { source: 'AGENTS.md', text: 'Use tabs.' } });
+	await client.send({ text: 'hi' });
+	const sent = requests[0].body.messages[0].content;
+	assert.match(sent, /^custom prompt[^]*Use tabs\./);
+	assert.equal(client.getSystemPrompt(), sent);
+
+	client.updateSettings({ ...settings, planMode: true });
+	assert.match(client.getSystemPrompt(), /plan mode is on/i);
+
+	client.updateSettings(settings);
+	await client.send({ text: 'again' });
+	assert.equal(requests[1].body.messages[0].content, 'custom prompt');
+});
+
+test('updating settings keeps the conversation', async () => {
+	const { fetch, requests } = recordingFetch();
+	const client = new LocaiClient({ endpoint: 'http://old-host:8080', model: 'old-model', fetch });
+
+	await client.send({ text: 'first' });
+	client.updateSettings({ endpoint: 'http://new-host:9090', model: 'new-model' });
+	await client.send({ text: 'second' });
+
+	const sent = requests[1].body.messages.map((m: { role: string; content: string }) => `${m.role}: ${m.content}`);
+	assert.deepEqual(sent.slice(1), ['user: first', 'assistant: ok', 'user: second']);
+});
+
+// ---- listener errors ------------------------------------------------------------
+
+test('a throwing listener is reported and does not break the stream', async () => {
+	const { fetch } = recordingFetch();
+	const reported: unknown[] = [];
+	const client = new LocaiClient({
+		endpoint: 'http://localhost:8080',
+		model: 'm',
+		fetch,
+		onListenerError: (err) => reported.push(err),
+	});
+	const tokens: string[] = [];
+	client.on('token', () => {
+		throw new Error('listener bug');
+	});
+	client.on('token', (e) => {
+		if (e.type === 'token') tokens.push(e.token);
+	});
+
+	await client.send({ text: 'hi' });
+
+	assert.deepEqual(tokens, ['ok'], 'other listeners still receive events');
+	assert.equal(reported.length, 1);
+	assert.match((reported[0] as Error).message, /listener bug/);
+});
+
+test('updateSettings changes the tool-call limit', { timeout: 2000 }, async () => {
+	const bodies: any[] = [];
+	const fakeFetch = (async (_url: unknown, init?: RequestInit) => {
+		bodies.push(JSON.parse(init?.body as string));
+		const body = bodies.at(-1).tool_choice === 'none' ? sseEvent({ content: 'done' }) + 'data: [DONE]\n\n' : TWO_TOOL_CALLS_SSE;
+		return new Response(body, { status: 200 });
+	}) as typeof fetch;
+	const client = new LocaiClient({ endpoint: 'http://localhost:8080', model: 'm', fetch: fakeFetch, maxToolIterations: 5 });
+	client.setToolExecutor(async (call) => ({ callId: call.id, name: call.name, content: 'ok', isError: false }));
+
+	client.updateSettings({ endpoint: 'http://localhost:8080', model: 'm', maxToolIterations: 2 });
+	await client.send({ text: 'question' });
+
+	// Two tool rounds, the request that hits the limit, then the final answer.
+	assert.equal(bodies.length, 4);
+	assert.equal(bodies[3].tool_choice, 'none');
+});
+
+test('done reports the token usage the server was asked for', async () => {
+	let requestBody: Record<string, unknown> = {};
+	const fakeFetch = (async (_url: unknown, init?: RequestInit) => {
+		requestBody = JSON.parse(String(init?.body));
+		// Usage arrives in its own chunk, after the reply and with no choices.
+		return new Response(
+			'data: {"choices":[{"delta":{"content":"hi"}}],"usage":null}\n\n' +
+				'data: {"choices":[],"usage":{"prompt_tokens":12,"completion_tokens":3}}\n\n' +
+				'data: [DONE]\n\n',
+			{ status: 200 }
+		);
+	}) as typeof fetch;
+	const client = new LocaiClient({ endpoint: 'http://localhost:8080', model: 'm', fetch: fakeFetch });
+	const usages: unknown[] = [];
+	client.on('done', (e) => {
+		if (e.type === 'done') usages.push(e.usage);
+	});
+
+	await client.send({ text: 'hi' });
+
+	assert.deepEqual(requestBody.stream_options, { include_usage: true });
+	assert.deepEqual(usages, [{ promptTokens: 12, completionTokens: 3 }]);
+});

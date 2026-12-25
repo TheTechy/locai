@@ -1,0 +1,205 @@
+{
+	"name": "locai-vscode",
+	"displayName": "locai",
+	"description": "A coding agent for VS Code that runs on your own local model.",
+	"icon": "media/icon.png",
+	"version": "0.1.0",
+	"publisher": "local",
+	"license": "MIT",
+	"engines": {
+		"vscode": "^1.90.0"
+	},
+	"categories": [
+		"AI",
+		"Chat"
+	],
+	"main": "./dist/extension.js",
+	"activationEvents": [
+		"onWebviewPanel:locai.chat"
+	],
+	"contributes": {
+		"commands": [
+			{
+				"command": "locai.openChat",
+				"title": "locai: Open Chat"
+			},
+			{
+				"command": "locai.clearConversation",
+				"title": "locai: Clear Conversation"
+			},
+			{
+				"command": "locai.cancelRequest",
+				"title": "locai: Cancel Request"
+			},
+			{
+				"command": "locai.testConnection",
+				"title": "locai: Test Connection"
+			}
+		],
+		"configuration": {
+			"title": "locai",
+			"properties": {
+				"locai.endpoint": {
+					"type": "string",
+					"order": 1,
+					"default": "http://localhost:8080",
+					"pattern": "^\\s*https?://[^\\s/]+",
+					"patternErrorMessage": "Enter a URL starting with http:// or https://, e.g. http://192.168.1.10:8080",
+					"markdownDescription": "Address of your OpenAI-compatible LLM server. Usual addresses on this computer: llama.cpp `http://localhost:8080`, Ollama `http://localhost:11434`, LM Studio `http://localhost:1234`. For a server on another computer, use its address, e.g. `http://192.168.1.10:8080`. The `/v1/chat/completions` path is added if you leave it out. Checked automatically when you change it, or [test the connection](command:locai.testConnection) now."
+				},
+				"locai.model": {
+					"type": "string",
+					"order": 2,
+					"default": "",
+					"markdownDescription": "Model name to request. Leave empty to use whichever model the server has loaded; some servers, such as Ollama, need a name. [Test the connection](command:locai.testConnection) to see which models the server at `#locai.endpoint#` has loaded."
+				},
+				"locai.tools": {
+					"type": "object",
+					"order": 3,
+					"markdownDescription": "Tools the model may use. Turned-off tools are not offered to the model, and are refused if it calls one anyway.",
+					"properties": {
+						"read_file": {
+							"type": "boolean",
+							"default": true,
+							"description": "Read a file's contents."
+						},
+						"list_directory": {
+							"type": "boolean",
+							"default": true,
+							"description": "List a folder's contents."
+						},
+						"find_path": {
+							"type": "boolean",
+							"default": true,
+							"description": "Find files by glob pattern."
+						},
+						"grep": {
+							"type": "boolean",
+							"default": true,
+							"description": "Search file contents with a regular expression."
+						},
+						"diagnostics": {
+							"type": "boolean",
+							"default": true,
+							"description": "Read errors and warnings from the Problems panel."
+						},
+						"edit_file": {
+							"type": "boolean",
+							"default": true,
+							"description": "Change part of a file (asks for approval)."
+						},
+						"write_file": {
+							"type": "boolean",
+							"default": true,
+							"description": "Create or overwrite a file (asks for approval)."
+						},
+						"create_directory": {
+							"type": "boolean",
+							"default": true,
+							"description": "Create a folder."
+						},
+						"move_path": {
+							"type": "boolean",
+							"default": true,
+							"description": "Move or rename a file or folder (asks for approval)."
+						},
+						"copy_path": {
+							"type": "boolean",
+							"default": true,
+							"description": "Copy a file or folder."
+						},
+						"delete_path": {
+							"type": "boolean",
+							"default": true,
+							"description": "Delete a file (asks for approval)."
+						},
+						"ask_user": {
+							"type": "boolean",
+							"default": true,
+							"description": "Ask you a question in the chat."
+						},
+						"terminal": {
+							"type": "boolean",
+							"default": false,
+							"description": "Run shell commands, such as your tests (asks for approval every time). Off by default: a command can do anything your account can, not just in this project."
+						}
+					},
+					"additionalProperties": false,
+					"default": {
+						"read_file": true,
+						"list_directory": true,
+						"find_path": true,
+						"grep": true,
+						"diagnostics": true,
+						"edit_file": true,
+						"write_file": true,
+						"create_directory": true,
+						"move_path": true,
+						"copy_path": true,
+						"delete_path": true,
+						"ask_user": true,
+						"terminal": false
+					}
+				},
+				"locai.systemPrompt": {
+					"type": "string",
+					"default": "You are locai, a precise and thorough AI programming assistant running locally on the user's machine.\n\nGuidelines:\n- Answer directly and completely. Prefer working code over prose when code answers the question.\n- When you propose changes, show the exact code and where it belongs.\n- If a request is ambiguous, state your assumption explicitly and proceed with the most reasonable interpretation.\n- Never invent APIs, file paths, or library behavior. If you are unsure, say so.\n- Keep responses focused; avoid filler, apologies, and restating the question.\n- Use Markdown formatting for code and structure.\n- When the user asks about the workspace, repository, or project, actually inspect it with the available tools (list_directory, read_file, grep) before answering — do not answer from memory or guess the structure.",
+					"editPresentation": "multilineText",
+					"markdownDescription": "What the model is told before every chat. To go back to the original, choose **Reset Setting** from the gear menu. If the project's top folder has an `AGENTS.md`, it is added after this; type `/prompt` in the chat to see the result."
+				},
+				"locai.temperature": {
+					"type": "number",
+					"default": 0.7,
+					"description": "Sampling temperature."
+				},
+				"locai.maxTokens": {
+					"type": "number",
+					"default": 0,
+					"description": "Max tokens to generate. 0 = server default."
+				},
+				"locai.maxToolIterations": {
+					"type": "integer",
+					"default": 12,
+					"minimum": 1,
+					"description": "Maximum rounds of tool calls per message. When reached, the model is asked to answer with what it has gathered so far."
+				},
+				"locai.terminalTimeout": {
+					"type": "integer",
+					"default": 120,
+					"minimum": 1,
+					"maximum": 3600,
+					"description": "Seconds a command run by the terminal tool may take before it is stopped."
+				},
+				"locai.contextWindow": {
+					"type": "number",
+					"default": 0,
+					"description": "Total context window size in tokens, shown as the total next to the model name. 0 (default) = auto-detect from the server's /props endpoint."
+				},
+				"locai.debug": {
+					"type": "boolean",
+					"default": false,
+					"description": "Log diagnostics (lifecycle, network, errors) to the 'locai' Output channel."
+				}
+			}
+		}
+	},
+	"scripts": {
+		"build": "tsc -p tsconfig.json",
+		"watch": "tsc -p tsconfig.json --watch",
+		"typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+		"test": "tsc -p tsconfig.test.json && node --test dist-test/test/",
+		"bundle": "esbuild src/extension.ts src/grepWorker.ts --bundle --platform=node --target=node20 --format=cjs --external:vscode --outdir=dist --log-level=warning",
+		"vscode:prepublish": "npm --prefix ../core run build && npm run bundle",
+		"package": "vsce package --no-dependencies --allow-missing-repository"
+	},
+	"devDependencies": {
+		"@types/node": "^20.14.0",
+		"@types/vscode": "^1.90.0",
+		"@vscode/vsce": "^4.1.1",
+		"esbuild": "^0.28.2",
+		"typescript": "^5.5.0"
+	},
+	"dependencies": {
+		"@locai/core": "0.1.0"
+	}
+}

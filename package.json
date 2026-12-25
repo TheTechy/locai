@@ -1,0 +1,16 @@
+{
+	"name": "locai",
+	"private": true,
+	"version": "0.1.0",
+	"description": "Local LLM chat for VS Code (and future IDE adapters), with protocol logic decoupled into @locai/core.",
+	"workspaces": [
+		"packages/core",
+		"packages/vscode"
+	],
+	"scripts": {
+		"build": "npm run build -w @locai/core && npm run build -w locai-vscode",
+		"watch": "npm run watch -w @locai/core & npm run watch -w locai-vscode",
+		"typecheck": "npm run typecheck -w @locai/core && npm run typecheck -w locai-vscode",
+		"test": "npm run test -w @locai/core && npm run test -w locai-vscode"
+	}
+}

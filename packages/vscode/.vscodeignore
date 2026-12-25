@@ -1,0 +1,10 @@
+# The .vsix ships only what runs: the esbuild bundles (which include
+# @locai/core, so node_modules isn't needed), the webview files and the manifest.
+**
+!package.json
+!README.md
+!LICENSE
+!THIRD_PARTY_NOTICES.txt
+!dist/extension.js
+!dist/grepWorker.js
+!media/**

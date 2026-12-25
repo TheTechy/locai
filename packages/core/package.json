@@ -1,0 +1,17 @@
+{
+	"name": "@locai/core",
+	"version": "0.1.0",
+	"description": "Protocol-agnostic local LLM chat core. No IDE or DOM dependencies.",
+	"main": "dist/index.js",
+	"types": "dist/index.d.ts",
+	"files": [
+		"dist"
+	],
+	"scripts": {
+		"build": "tsc -p tsconfig.json",
+		"watch": "tsc -p tsconfig.json --watch",
+		"typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+		"test": "tsc -p tsconfig.test.json && node --test dist-test/test/"
+	},
+	"license": "MIT"
+}

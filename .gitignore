@@ -1,0 +1,18 @@
+.DS_Store
+node_modules/
+dist/
+*.vsix
+*.tsbuildinfo
+logs.txt
+human_testing.md
+mitmproxy.md
+HANDOFF.md
+TEST/*
+dist-test/
+DATA/
+notes.md
+guide.md
+build.txt
+Where it falls short.md
+progress.md
+summ.md
