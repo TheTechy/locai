@@ -106,7 +106,7 @@
 						"copy_path": {
 							"type": "boolean",
 							"default": true,
-							"description": "Copy a file or folder."
+							"description": "Copy a file or folder's path to the clipboard."
 						},
 						"delete_path": {
 							"type": "boolean",

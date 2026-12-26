@@ -207,7 +207,8 @@ npm test
 
 The logic that isn't specific to VS Code lives in `packages/core`, so it could
 support other editors later. `packages/vscode` is the extension itself. See
-[AGENTS.md](AGENTS.md) for the architecture and code guidelines.
+[docs/architecture.md](docs/architecture.md) for how it all fits together, and
+[AGENTS.md](AGENTS.md) for the code guidelines.
 
 ## Licence
 
