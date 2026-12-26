@@ -501,3 +501,112 @@ test('done reports the token usage the server was asked for', async () => {
 	assert.deepEqual(requestBody.stream_options, { include_usage: true });
 	assert.deepEqual(usages, [{ promptTokens: 12, completionTokens: 3 }]);
 });
+
+// ---- a model that repeats a failed call ------------------------------------
+
+/**
+ * Runs one message against a model that makes the given calls, one per
+ * request, then says "Finished.". Tools fail when `fails` says so.
+ */
+async function runCalls(
+	calls: Array<[name: string, args: string]>,
+	fails: (name: string, executed: string[]) => boolean
+) {
+	const bodies: Array<{ tool_choice?: string }> = [];
+	const fakeFetch = (async (_url: unknown, init?: RequestInit) => {
+		const body = JSON.parse(String(init?.body));
+		bodies.push(body);
+		const next = body.tool_choice === 'none' ? undefined : calls[bodies.length - 1];
+		const delta = next
+			? { tool_calls: [{ index: 0, id: `call_${bodies.length}`, function: { name: next[0], arguments: next[1] } }] }
+			: { content: 'Finished.' };
+		return new Response(sseEvent(delta) + 'data: [DONE]\n\n', { status: 200 });
+	}) as typeof fetch;
+
+	const client = new LocaiClient({ endpoint: 'http://localhost:8080', model: 'm', fetch: fakeFetch, maxToolIterations: 12 });
+	const errors: string[] = [];
+	client.on('error', (e) => e.type === 'error' && errors.push(e.error.message));
+	const executed: string[] = [];
+	client.setToolExecutor(async (call) => {
+		const isError = fails(call.name, executed);
+		executed.push(call.name);
+		return { callId: call.id, name: call.name, content: isError ? 'failed' : 'ok', isError };
+	});
+	await client.send({ text: 'hi' });
+	const results = client.getHistory().filter((m) => m.role === 'tool').map((m) => m.content);
+	return { client, bodies, errors, executed, results };
+}
+
+test('a call that has just failed is not run again', { timeout: 2000 }, async () => {
+	const { executed, results, bodies } = await runCalls(
+		// The same arguments, spaced differently.
+		[['move_path', '{"source":"a"}'], ['move_path', '{ "source": "a" }'], ['read_file', '{}']],
+		(name) => name === 'move_path'
+	);
+
+	assert.deepEqual(executed, ['move_path', 'read_file']);
+	assert.match(results[1], /^Not run: .*already failed/);
+	assert.ok(bodies.every((b) => b.tool_choice === undefined), 'the model may still use other tools');
+});
+
+test('a model that keeps repeating a failed call is asked to answer without tools', { timeout: 2000 }, async () => {
+	const { client, executed, bodies, errors, results } = await runCalls(
+		Array.from({ length: 10 }, (): [string, string] => ['terminal', '{"command":"npm test"}']),
+		() => true
+	);
+
+	assert.deepEqual(executed, ['terminal']);
+	assert.equal(bodies.length, 4, 'the failed call, two repeats, then the final answer');
+	assert.equal(bodies[3].tool_choice, 'none');
+	assert.match(results[2], /tools are now switched off/, 'the model is told why it has to answer');
+	assert.equal(client.getHistory().at(-1)?.content, 'Finished.');
+	assert.deepEqual(errors, []);
+});
+
+test('a failed call may be tried again once another call has succeeded', { timeout: 2000 }, async () => {
+	const { executed } = await runCalls(
+		[['edit_file', '{}'], ['read_file', '{}'], ['edit_file', '{}']],
+		(name, before) => name === 'edit_file' && !before.includes('read_file')
+	);
+
+	assert.deepEqual(executed, ['edit_file', 'read_file', 'edit_file']);
+});
+
+test('a failed call with different arguments is run', { timeout: 2000 }, async () => {
+	const { executed } = await runCalls(
+		[['grep', '{"pattern":"("}'], ['grep', '{"pattern":"a"}'], ['grep', '{"pattern":"b"}']],
+		() => true
+	);
+
+	assert.deepEqual(executed, ['grep', 'grep', 'grep']);
+});
+
+test('a call that succeeded may be repeated', { timeout: 2000 }, async () => {
+	const { executed } = await runCalls(
+		[['terminal', '{}'], ['terminal', '{}'], ['terminal', '{}']],
+		() => false
+	);
+
+	assert.deepEqual(executed, ['terminal', 'terminal', 'terminal']);
+});
+
+test('identical calls sent together do not count as ignoring the refusal', { timeout: 2000 }, async () => {
+	const calls = [0, 1, 2].map((index) => ({ index, id: `call_${index}`, function: { name: 'grep', arguments: '{}' } }));
+	const bodies: any[] = [];
+	const fakeFetch = (async (_url: unknown, init?: RequestInit) => {
+		bodies.push(JSON.parse(String(init?.body)));
+		const delta = bodies.length === 1 ? { tool_calls: calls } : { content: 'Finished.' };
+		return new Response(sseEvent(delta) + 'data: [DONE]\n\n', { status: 200 });
+	}) as typeof fetch;
+	const client = new LocaiClient({ endpoint: 'http://localhost:8080', model: 'm', fetch: fakeFetch });
+	let runs = 0;
+	client.setToolExecutor(async (call) => {
+		runs++;
+		return { callId: call.id, name: call.name, content: 'failed', isError: true };
+	});
+
+	await client.send({ text: 'hi' });
+
+	assert.equal(runs, 1);
+	assert.equal(bodies[1].tool_choice, undefined, 'the model may still use tools');
+});

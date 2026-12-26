@@ -21,6 +21,7 @@ import {
 	CoreEventName,
 	CoreListener,
 	DEFAULT_SYSTEM_PROMPT,
+	formatToolArguments,
 	LocaiClientOptions,
 	SendOptions,
 	ToolCall,
@@ -30,6 +31,25 @@ import {
 
 /** Result given to tool calls skipped because the tool-call limit was hit. */
 const TOOL_LIMIT_REASON = 'the tool-call limit was reached. Answer with what you have so far';
+
+/** Result given to a call identical to one that has just failed. */
+const REPEATED_CALL_RESULT =
+	'Not run: this exact call has already failed. Do not send it again. Try something different, or tell the user what is stopping you.';
+
+/**
+ * Rounds of nothing but repeated failed calls before tools are switched off.
+ * Small models can ignore REPEATED_CALL_RESULT, so telling them isn't enough.
+ */
+const MAX_REPEATED_ROUNDS = 2;
+
+/** Result given to the last of those calls, when tools are switched off. */
+const REPEATED_CALLS_REASON =
+	'this exact call has already failed, and tools are now switched off. Tell the user in plain words what you have done and what is stopping you';
+
+/** Identifies a call by its tool and arguments, however the JSON is spaced. */
+function callKey(call: ToolCall): string {
+	return `${call.name} ${formatToolArguments(call.arguments)}`;
+}
 
 export class LocaiClient {
 	private options: LocaiClientOptions;
@@ -217,7 +237,8 @@ export class LocaiClient {
 	 */
 	private async runTurn(opts: SendOptions, controller: AbortController): Promise<void> {
 		const turnStart = this.history.length;
-		let hitToolLimit = false;
+		/** Why calls left open at the end weren't run, if tools were switched off. */
+		let toolsOffReason: string | undefined;
 		// Whether an earlier pass of this reply said something.
 		let replyHasText = false;
 
@@ -234,6 +255,10 @@ export class LocaiClient {
 		this.history.push(userMessage);
 
 		const maxIterations = this.options.maxToolIterations ?? 5;
+		// Calls that have failed since any call last succeeded. A success may
+		// have changed something, making them worth trying again.
+		const failedCalls = new Set<string>();
+		let repeatedRounds = 0;
 		this.lastUsage = undefined;
 
 		try {
@@ -259,30 +284,22 @@ export class LocaiClient {
 					break;
 				}
 
-				if (iteration >= maxIterations) {
-					// Out of tool rounds: tell the model so, then ask once more
-					// with tools switched off so it answers with what it has.
-					hitToolLimit = true;
-					this.answerOpenToolCalls(turnStart, TOOL_LIMIT_REASON);
-					const final = await this.streamTurn(controller, {
-						toolChoice: 'none',
-						continuesReply: replyHasText,
-					});
-					const finalMessage: ChatMessage = { role: 'assistant', content: final.assistantText };
-					if (final.toolCalls.length > 0) finalMessage.toolCalls = final.toolCalls;
-					this.history.push(finalMessage);
+				const onlyRepeats = toolCalls.every((call) => failedCalls.has(callKey(call)));
+				repeatedRounds = onlyRepeats ? repeatedRounds + 1 : 0;
 
-					if (final.stopReason === 'aborted' || final.toolCalls.length === 0) {
-						this.emit({ type: 'done', message: finalMessage, usage: this.lastUsage });
-					} else {
-						// The server ignored tool_choice and asked for more tools.
-						this.emit({
-							type: 'error',
-							error: new Error(
-								`Stopped after ${maxIterations} tool-call iterations without a final answer.`
-							),
-						});
-					}
+				if (iteration >= maxIterations || repeatedRounds >= MAX_REPEATED_ROUNDS) {
+					// Out of tool rounds, or stuck: tell the model so, then ask once
+					// more with tools switched off so it answers with what it has.
+					const outOfRounds = iteration >= maxIterations;
+					toolsOffReason = outOfRounds ? TOOL_LIMIT_REASON : REPEATED_CALLS_REASON;
+					this.answerOpenToolCalls(turnStart, toolsOffReason);
+					await this.answerWithoutTools(
+						controller,
+						replyHasText,
+						outOfRounds
+							? `Stopped after ${maxIterations} tool-call iterations without a final answer.`
+							: 'Stopped because the model kept repeating a tool call that had failed.'
+					);
 					break;
 				}
 
@@ -293,15 +310,21 @@ export class LocaiClient {
 					// run the remaining calls.
 					if (controller.signal.aborted) break;
 					let result: ToolResult;
-					try {
-						result = await this.toolExecutor(call, controller.signal);
-					} catch (err) {
-						result = {
-							callId: call.id,
-							name: call.name,
-							content: err instanceof Error ? err.message : String(err),
-							isError: true,
-						};
+					if (failedCalls.has(callKey(call))) {
+						result = { callId: call.id, name: call.name, content: REPEATED_CALL_RESULT, isError: true };
+					} else {
+						try {
+							result = await this.toolExecutor(call, controller.signal);
+						} catch (err) {
+							result = {
+								callId: call.id,
+								name: call.name,
+								content: err instanceof Error ? err.message : String(err),
+								isError: true,
+							};
+						}
+						if (result.isError) failedCalls.add(callKey(call));
+						else failedCalls.clear();
 					}
 					this.emit({ type: 'toolResult', result });
 					this.history.push({
@@ -331,14 +354,36 @@ export class LocaiClient {
 		} finally {
 			const reason = controller.signal.aborted
 				? 'the request was cancelled'
-				: hitToolLimit
-					? TOOL_LIMIT_REASON
-					: 'the request failed';
+				: toolsOffReason ?? 'the request failed';
 			this.answerOpenToolCalls(turnStart, reason);
 			if (this.abortController === controller) {
 				this.abortController = null;
 			}
 			this.emit({ type: 'settled', compacted: false });
+		}
+	}
+
+	/**
+	 * Ends a turn by asking for an answer with tools switched off. Some servers
+	 * ignore that; if the model still asks for tools, `failure` is reported.
+	 */
+	private async answerWithoutTools(
+		controller: AbortController,
+		continuesReply: boolean,
+		failure: string
+	): Promise<void> {
+		const { assistantText, toolCalls, stopReason } = await this.streamTurn(controller, {
+			toolChoice: 'none',
+			continuesReply,
+		});
+		const message: ChatMessage = { role: 'assistant', content: assistantText };
+		if (toolCalls.length > 0) message.toolCalls = toolCalls;
+		this.history.push(message);
+
+		if (stopReason === 'aborted' || toolCalls.length === 0) {
+			this.emit({ type: 'done', message, usage: this.lastUsage });
+		} else {
+			this.emit({ type: 'error', error: new Error(failure) });
 		}
 	}
 

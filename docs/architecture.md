@@ -75,6 +75,9 @@ if you change it:
 
 - **Tool failures don't end the turn.** Errors, refusals and declined approvals go back
   to the model as results, so it can try something else.
+- **Repeated failures are stopped.** A call identical to one that just failed isn't run
+  again until another call succeeds. If the model keeps sending it, core asks for an
+  answer with tools switched off.
 - **The number of rounds is limited** by `locai.maxToolIterations` (12 by default). At
   the limit, core asks once more with tools switched off, so the user still gets an
   answer.
