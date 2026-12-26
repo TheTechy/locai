@@ -1,18 +1,12 @@
-.DS_Store
+# Dependencies and build output
 node_modules/
 dist/
-*.vsix
-*.tsbuildinfo
-logs.txt
-human_testing.md
-mitmproxy.md
-HANDOFF.md
-TEST/*
 dist-test/
+*.tsbuildinfo
+*.vsix
+
+# macOS
+.DS_Store
+
+# Captured requests:
 DATA/
-notes.md
-guide.md
-build.txt
-Where it falls short.md
-progress.md
-summ.md
