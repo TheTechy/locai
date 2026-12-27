@@ -45,9 +45,16 @@ export class ToolRegistry {
 	}
 }
 
+/** Most one read_file call returns, so that a single read can't fill a small context. */
+export const READ_FILE_MAX_LINES = 500;
+export const READ_FILE_MAX_CHARS = 20_000;
+
+/** Largest file (bytes) read_file will open; it is loaded whole to find its lines. */
+export const READ_FILE_MAX_BYTES = 10 * 1024 * 1024;
+
 /**
  * Reads a text file from the workspace. Read-only, so no confirmation
- * prompt is needed; the adapter enforces the size cap and rejects
+ * prompt is needed; the adapter enforces the limits and rejects
  * binaries and out-of-workspace paths.
  */
 export const READ_FILE_TOOL: ToolDefinition = {
@@ -57,7 +64,10 @@ export const READ_FILE_TOOL: ToolDefinition = {
 			name: 'read_file',
 			description:
 				'Read the text content of a file inside the current workspace. ' +
-				'Use when the user asks what a file contains or to inspect code.',
+				'Use when the user asks what a file contains or to inspect code. ' +
+				`Returns up to ${READ_FILE_MAX_LINES} lines; if there are more, the end of the result ` +
+				'says how to continue. In a long file, find the right lines with ' +
+				'grep, then read only those.',
 			parameters: {
 				type: 'object',
 				properties: {
@@ -66,6 +76,14 @@ export const READ_FILE_TOOL: ToolDefinition = {
 						description:
 							'File path relative to the workspace root.',
 					},
+					start_line: {
+						type: 'integer',
+						description: 'First line to read, counting from 1. Defaults to the first line.',
+					},
+					end_line: {
+						type: 'integer',
+						description: 'Last line to read, included. Defaults to as many as fit.',
+					},
 				},
 				required: ['path'],
 			},
@@ -73,8 +91,6 @@ export const READ_FILE_TOOL: ToolDefinition = {
 	},
 };
 
-/** Maximum file size (bytes) the read_file tool will return. */
-export const READ_FILE_MAX_BYTES = 256 * 1024;
 
 /**
  * Lists the entries of a directory inside the workspace. Read-only, so no
@@ -290,7 +306,8 @@ export const WRITE_FILE_TOOL: ToolDefinition = {
 				'if it does not exist or replacing its contents if it does. A diff ' +
 				'is shown to the user for approval before any change is written. ' +
 				'Prefer edit_file for small changes to an existing file; use ' +
-				'write_file for new files or full rewrites.',
+				'write_file for new files or full rewrites. Never use it on a file ' +
+				'you have only read part of, as the rest would be lost.',
 			parameters: {
 				type: 'object',
 				properties: {

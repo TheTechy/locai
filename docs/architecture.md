@@ -176,7 +176,7 @@ one list, used both to offer tools and to run them.
 
 | Tool | What it does | Asks first | In plan mode |
 |---|---|---|---|
-| `read_file` | Reads a file | No | Yes |
+| `read_file` | Reads a file, or some of its lines | No | Yes |
 | `list_directory` | Lists a folder | No | Yes |
 | `find_path` | Finds files by name pattern | No | Yes |
 | `grep` | Searches inside files | No | Yes |
@@ -189,6 +189,9 @@ one list, used both to offer tools and to run them.
 | `move_path` | Moves or renames a file or folder | Yes | No |
 | `delete_path` | Moves a file to the Trash | Yes | No |
 | `terminal` | Runs a shell command | Always | No |
+
+One `read_file` call returns at most 500 lines or 20,000 characters, so that a single
+read can't fill a small context. The end of the result tells the model how to continue.
 
 "Yes" under "Asks first" means it depends on the permission mode, described below.
 `terminal` is the only tool that is off by default. The steps for adding a tool are in
