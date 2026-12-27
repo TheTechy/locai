@@ -66,6 +66,8 @@ export class LocaiClient {
 	private lastUsage: { promptTokens?: number; completionTokens?: number } | undefined;
 	/** One entry per request made for the current reply. */
 	private requestStats: RequestStats[] = [];
+	/** Whether an earlier request of the current reply included thinking. */
+	private replyHasThinking = false;
 	/** The send(), compact() or clearHistory() currently running; see afterInFlight. */
 	private inFlight: Promise<void> | null = null;
 
@@ -264,6 +266,7 @@ export class LocaiClient {
 		let repeatedRounds = 0;
 		this.lastUsage = undefined;
 		this.requestStats = [];
+		this.replyHasThinking = false;
 
 		try {
 			// Tool loop: each pass streams one assistant turn. If the model
@@ -402,6 +405,7 @@ export class LocaiClient {
 		if (this.history.length === 0) return false;
 		this.lastUsage = undefined;
 		this.requestStats = [];
+		this.replyHasThinking = false;
 		const request: ChatMessage = { role: 'user', content: COMPACT_PROMPT };
 		try {
 			const { assistantText, stopReason } = await this.streamTurn(controller, {
@@ -513,6 +517,7 @@ export class LocaiClient {
 		const accumulator = new ToolCallAccumulator();
 		let assistantText = '';
 		let cutOff = false;
+		let hasThinking = false;
 		let tokens: number | undefined;
 		let writingMs: number | undefined;
 		let firstOutput: number | undefined;
@@ -523,6 +528,9 @@ export class LocaiClient {
 				if (chunk.reasoning) {
 					// Reasoning models stream thinking separately; forward it so
 					// adapters can show progress. Not part of the reply text.
+					// Thinking from before this turn's tools gets its own paragraph.
+					if (this.replyHasThinking && !hasThinking) this.emit({ type: 'reasoning', token: '\n\n' });
+					hasThinking = true;
 					this.emit({ type: 'reasoning', token: chunk.reasoning });
 				}
 				if (chunk.content) {
@@ -560,6 +568,7 @@ export class LocaiClient {
 
 		// 0 when the reply came in one piece, which says nothing about speed.
 		writingMs ??= (lastOutput ?? 0) - (firstOutput ?? 0) || undefined;
+		this.replyHasThinking ||= hasThinking;
 		this.requestStats.push({ tokens, totalMs: Date.now() - started, writingMs });
 
 		const aborted = controller.signal.aborted;

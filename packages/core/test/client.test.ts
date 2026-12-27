@@ -338,6 +338,33 @@ test('text before and after tool calls streams as separate paragraphs', async ()
 	assert.equal(client.getHistory().at(-1)?.content, 'Found it.', 'the gap is for display only');
 });
 
+test('thinking before and after a tool call streams as separate paragraphs', async () => {
+	const think = (...parts: string[]) => parts.map((part) => sseEvent({ reasoning_content: part })).join('');
+	const bodies = [
+		think('Look at ', 'the files.') + TWO_TOOL_CALLS_SSE,
+		think('Now ', 'summarise.') + sseEvent({ content: 'Done.' }) + 'data: [DONE]\n\n',
+		think('A new question.') + sseEvent({ content: 'Yes.' }) + 'data: [DONE]\n\n',
+	];
+	let requests = 0;
+	const client = new LocaiClient({
+		endpoint: 'http://localhost:8080',
+		model: 'm',
+		fetch: (async () => new Response(bodies[requests++])) as typeof fetch,
+	});
+	client.setToolExecutor(async (call) => ({ callId: call.id, name: call.name, content: 'ok', isError: false }));
+	let thinking = '';
+	client.on('reasoning', (e) => {
+		if (e.type === 'reasoning') thinking += e.token;
+	});
+
+	await client.send({ text: 'hi' });
+	assert.equal(thinking, 'Look at the files.\n\nNow summarise.');
+
+	thinking = '';
+	await client.send({ text: 'again' });
+	assert.equal(thinking, 'A new question.', 'the next reply starts afresh');
+});
+
 // ---- settings changes --------------------------------------------------------
 
 /** Fake fetch that records each request's URL and parsed body. */

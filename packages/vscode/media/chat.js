@@ -1470,7 +1470,8 @@
 						);
 					}
 					const textEl = reasoningEl.querySelector('.reasoning-text');
-					if (textEl) textEl.textContent = reasoningText;
+					// Below a card, thinking starts with the break that separates it from earlier thinking.
+					if (textEl) textEl.textContent = reasoningText.trimStart();
 					scrollToEnd();
 				}
 				break;
