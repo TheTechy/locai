@@ -3,6 +3,8 @@
  * Pure TypeScript — no IDE or DOM imports allowed in this package.
  */
 
+import type { ReplyStats } from './replyStats';
+
 export type Role = 'system' | 'user' | 'assistant' | 'tool';
 
 export interface ChatMessage {
@@ -19,6 +21,8 @@ export interface ChatMessage {
 	 * attached, since `content` has the attachments inlined. Not sent.
 	 */
 	source?: { text: string; attachmentNames: string[] };
+	/** For the message that ends a reply: what the whole reply took. Not sent. */
+	stats?: ReplyStats;
 }
 
 /** Outcome of executing one tool call, fed back to the model. */

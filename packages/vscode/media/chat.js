@@ -187,6 +187,35 @@
 		streamingEl.insertBefore(summary, streamingEl.firstChild);
 	}
 
+	/** Lucide icon paths (whole-word, clock, gauge) for the figures under a reply. */
+	const WHOLE_WORD = ['M4 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0', 'M10 9v6', 'M14 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0', 'M14 7v8', 'M22 17v1c0 .5-.5 1-1 1H3c-.5 0-1-.5-1-1v-1'];
+	const CLOCK = ['M2 12a10 10 0 1 0 20 0 10 10 0 1 0-20 0', 'M12 6v6l4 2'];
+	const GAUGE = ['m12 14 4-4', 'M3.34 19a10 10 0 1 1 17.32 0'];
+
+	/**
+	 * Shows what a reply took, below its last part.
+	 * @param {number} item
+	 * @param {{ tokens: string; time: string; speed?: string } | undefined} stats
+	 */
+	function addReplyStats(item, stats) {
+		const last = replyParts(item).pop();
+		if (!stats || !last) return;
+		const row = document.createElement('div');
+		row.className = 'reply-stats';
+		/** @param {string[]} icon @param {string} text @param {string} title */
+		const add = (icon, text, title) => {
+			const figure = document.createElement('span');
+			figure.title = title;
+			figure.append(iconSvg(icon), text);
+			row.appendChild(figure);
+		};
+		add(WHOLE_WORD, stats.tokens, 'Written by the model, including its thinking and tool calls');
+		add(CLOCK, stats.time, 'Time the model was working, not counting tools or waiting for you');
+		if (stats.speed) add(GAUGE, stats.speed, 'Tokens per second while writing');
+		last.message.appendChild(row);
+		scrollToEnd();
+	}
+
 	function scrollToEnd() {
 		messagesEl.scrollTop = messagesEl.scrollHeight;
 	}
@@ -855,7 +884,10 @@
 		items.forEach((item, i) => {
 			if (item.kind === 'user') addUserMessage(item.text, item.attachmentNames, i);
 			else if (item.kind === 'compacted') addNote('compact-divider', COMPACTED_TEXT);
-			else addMessage('assistant', item.text, i);
+			else {
+				addMessage('assistant', item.text, i);
+				addReplyStats(i, item.stats);
+			}
 		});
 		scrollToEnd();
 	}
@@ -1483,6 +1515,7 @@
 				break;
 			case 'streamEnd':
 				setStreaming(false);
+				addReplyStats(streamingItem, msg.stats);
 				break;
 			case 'error':
 				// What streamed before a failure isn't kept, so it can't be bookmarked.
@@ -1545,6 +1578,8 @@
 				if (openList === 'prompt') vscode.postMessage({ type: 'action', action: 'prompt' });
 				break;
 			case 'status':
+				// Hidden rather than left out, so the setting also applies to replies already shown.
+				messagesEl.classList.toggle('hide-reply-stats', !msg.showReplyStats);
 				modelEl.textContent = msg.model || '';
 				modelEl.title = msg.model || '';
 				tokensEl.textContent = msg.tokens || '';

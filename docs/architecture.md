@@ -113,6 +113,7 @@ sent if the conversation was replaced.
 | [tools.ts](../packages/core/src/tools.ts) | What the model is told about each tool, and most tool limits |
 | [conversation.ts](../packages/core/src/conversation.ts) | Titles, the transcript, and checking saved chats |
 | [compact.ts](../packages/core/src/compact.ts) | The request for a summary |
+| [replyStats.ts](../packages/core/src/replyStats.ts) | Tokens, time and speed of a reply, over all its requests |
 | [connection.ts](../packages/core/src/connection.ts) | The connection test |
 | [exportMarkdown.ts](../packages/core/src/exportMarkdown.ts) | Markdown export |
 | [types.ts](../packages/core/src/types.ts) | Shared types, events and the default prompt |
@@ -155,7 +156,7 @@ don't import `vscode` so they can be tested without it.
 | Paths and files | `workspacePaths.ts`, `fileFilters.ts`, `fileWrites.ts`, `edits.ts`, `moves.ts`, `diff.ts` |
 | Searching | `glob.ts`, `grep.ts`, `grepWorker.ts` |
 | Commands | `commandRunner.ts`, `commandWarnings.ts` |
-| Chats | `chatStore.ts`, `bookmarks.ts`, `contextUsage.ts` |
+| Chats | `chatStore.ts`, `bookmarks.ts`, `contextUsage.ts`, `replyStatsText.ts` |
 | Project and editor | `projectInstructions.ts`, `editorContext.ts`, `editorTracker.ts` |
 | Connection | `connectionReport.ts` |
 

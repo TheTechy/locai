@@ -102,6 +102,11 @@ Click it to include them.
 **Bookmark** something by selecting it in the chat. The icons at the top open your
 bookmarks and past chats.
 
+To compare models or settings, turn on `locai.showReplyStats`. Under each reply
+you'll see how many tokens the model wrote, how long it was working and how fast it
+writes. The time leaves out running tools and waiting for you. If you stop a reply,
+or your server doesn't report tokens, nothing is shown.
+
 The numbers beside the model's name show how much of its context is in use. When
 it's 85% full, locai compacts the chat before sending your next message, so that
 message takes longer. This needs to know the context size: if no total is shown,
@@ -147,6 +152,7 @@ Click the settings icon, or search for `locai` in VS Code's Settings.
 | `locai.terminalTimeout` | How many seconds a command may run |
 | `locai.contextWindow` | The context size locai works to; 0 asks the server, which works with llama.cpp |
 | `locai.autoCompactAt` | How full the context gets before the chat is compacted: 70–90%, or off |
+| `locai.showReplyStats` | Whether tokens, time and speed are shown under each reply |
 | `locai.showToolCalls` | Whether every tool call is shown in the chat, with its result |
 
 ## Getting good results from local models

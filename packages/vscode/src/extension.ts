@@ -29,6 +29,7 @@ import { EditorTracker } from './editorTracker';
 import { INSTRUCTIONS_FILE, ProjectInstructionsResult, readProjectInstructions } from './projectInstructions';
 import { PendingRequests } from './pendingRequests';
 import { MODES, needsApproval, parseMode, PermissionMode, planRefusal } from './permissionModes';
+import { formatReplyStats } from './replyStatsText';
 import { contextUsedAfter, formatContextUsage } from './contextUsage';
 import { createToolExecutor, createToolRegistry, ToolUi } from './tools';
 import { disabledToolMessage, isToolEnabled } from './toolToggles';
@@ -494,7 +495,10 @@ function cancelPendingCards(): void {
 
 /** Redraws the panel with the current chat. */
 function postChat(): void {
-	panel?.webview.postMessage({ type: 'chat', items: transcriptItems(client!.getTranscript()) });
+	const items = transcriptItems(client!.getTranscript()).map((item) =>
+		item.kind === 'assistant' && item.stats ? { ...item, stats: formatReplyStats(item.stats) } : item
+	);
+	panel?.webview.postMessage({ type: 'chat', items });
 	postBookmarks();
 	postTitle();
 	postStatus();
@@ -705,7 +709,8 @@ function ensureClient(): void {
 		if (e.type === 'done') {
 			contextUsed = contextUsedAfter(e.usage, contextUsed);
 			postStatus();
-			panel?.webview.postMessage({ type: 'streamEnd' });
+			const { stats } = e.message;
+			panel?.webview.postMessage({ type: 'streamEnd', stats: stats && formatReplyStats(stats) });
 		}
 	});
 	client.on('settled', (e) => {
@@ -804,13 +809,14 @@ function modelLabel(model: string): string {
 	return model || 'Default model';
 }
 
-/** Pushes the composer's model name and token usage to the webview. */
+/** Pushes the composer's model name and token usage, and what to show, to the webview. */
 function postStatus(): void {
 	const cfg = readSettings();
 	panel?.webview.postMessage({
 		type: 'status',
 		model: modelLabel(cfg.model),
 		tokens: formatContextUsage(contextUsed, resolveContextWindow(cfg)),
+		showReplyStats: cfg.showReplyStats,
 	});
 }
 
@@ -1016,6 +1022,7 @@ function readSettings() {
 		maxToolIterations: cfg.get<number>('maxToolIterations', DEFAULT_MAX_TOOL_ITERATIONS),
 		contextWindow: cfg.get<number>('contextWindow', 0),
 		autoCompactAt: cfg.get<number>('autoCompactAt', 85),
+		showReplyStats: cfg.get<boolean>('showReplyStats', false),
 	};
 }
 

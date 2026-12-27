@@ -377,6 +377,37 @@ body {
 	animation: thinking-fade 0.4s ease-out;
 }
 
+/* Tokens, time and speed under a finished reply. */
+.reply-stats {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 16px;
+	margin-top: 8px;
+	font-size: 0.85em;
+	color: var(--vscode-descriptionForeground, #9d9d9d);
+	user-select: none;
+}
+
+.hide-reply-stats .reply-stats {
+	display: none;
+}
+
+.reply-stats span {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+}
+
+.reply-stats svg {
+	width: 14px;
+	height: 14px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 2;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
 /* ---- lines from locai itself ---- */
 
 .notice,

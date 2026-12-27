@@ -1,4 +1,5 @@
 import { COMPACT_PROMPT } from './compact';
+import type { ReplyStats } from './replyStats';
 import type { ChatMessage } from './types';
 
 /** Everything needed to save a conversation and carry on with it later. */
@@ -12,7 +13,7 @@ export interface ConversationState {
 /** One thing to show when redrawing a conversation. */
 export type TranscriptItem =
 	| { kind: 'user'; text: string; attachmentNames: string[] }
-	| { kind: 'assistant'; text: string }
+	| { kind: 'assistant'; text: string; stats?: ReplyStats }
 	/** The conversation was compacted here; the summary is the next item. */
 	| { kind: 'compacted' };
 
@@ -46,6 +47,8 @@ export function transcriptItems(messages: readonly ChatMessage[]): TranscriptIte
 			if (last?.kind === 'assistant') last.text += `\n\n${message.content}`;
 			else items.push({ kind: 'assistant', text: message.content });
 		}
+		const reply = items[items.length - 1];
+		if (message.stats && reply?.kind === 'assistant') reply.stats = message.stats;
 	}
 	return items;
 }
@@ -74,6 +77,10 @@ function isMessage(value: unknown): value is ChatMessage {
 					(c: any) => typeof c?.id === 'string' && typeof c.name === 'string' && typeof c.arguments === 'string'
 				))) &&
 		(m.source === undefined ||
-			(typeof m.source?.text === 'string' && Array.isArray(m.source.attachmentNames)))
+			(typeof m.source?.text === 'string' && Array.isArray(m.source.attachmentNames))) &&
+		(m.stats === undefined ||
+			(typeof m.stats?.tokens === 'number' &&
+				typeof m.stats.ms === 'number' &&
+				['undefined', 'number'].includes(typeof m.stats.tokensPerSecond)))
 	);
 }

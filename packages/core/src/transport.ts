@@ -21,6 +21,8 @@ export interface TransportChunk {
 	 */
 	toolCallDeltas?: ToolCallDelta[];
 	usage?: Usage;
+	/** Milliseconds the server spent writing the reply, if it says (llama.cpp does). */
+	writingMs?: number;
 	/** The server stopped here because it ran out of tokens, not because the reply was finished. */
 	cutOff?: boolean;
 	done: boolean;
@@ -321,6 +323,9 @@ function chunkFromCompletion(json: unknown): TransportChunk | null {
 			completionTokens: num(usage.completion_tokens),
 		};
 	}
+
+	const timings = obj.timings as Record<string, unknown> | undefined;
+	if (timings) chunk.writingMs = num(timings.predicted_ms);
 
 	// Nothing useful in this chunk (e.g. role-only delta) — still emit so
 	// consumers can track liveness, but mark content empty.

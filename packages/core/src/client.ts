@@ -9,6 +9,7 @@
  */
 
 import { COMPACT_PROMPT } from './compact';
+import { replyStats, RequestStats } from './replyStats';
 import type { ConversationState } from './conversation';
 import { buildSystemPrompt } from './systemPrompt';
 import { streamChatCompletion } from './transport';
@@ -63,6 +64,8 @@ export class LocaiClient {
 	private toolRegistry: ToolRegistry | null = null;
 	private toolExecutor: ToolExecutor | null = null;
 	private lastUsage: { promptTokens?: number; completionTokens?: number } | undefined;
+	/** One entry per request made for the current reply. */
+	private requestStats: RequestStats[] = [];
 	/** The send(), compact() or clearHistory() currently running; see afterInFlight. */
 	private inFlight: Promise<void> | null = null;
 
@@ -260,6 +263,7 @@ export class LocaiClient {
 		const failedCalls = new Set<string>();
 		let repeatedRounds = 0;
 		this.lastUsage = undefined;
+		this.requestStats = [];
 
 		try {
 			// Tool loop: each pass streams one assistant turn. If the model
@@ -275,12 +279,12 @@ export class LocaiClient {
 				this.history.push(message);
 
 				if (stopReason === 'aborted') {
-					this.emit({ type: 'done', message, usage: this.lastUsage });
+					this.finish(message);
 					break;
 				}
 
 				if (toolCalls.length === 0 || !this.toolExecutor) {
-					this.emit({ type: 'done', message, usage: this.lastUsage });
+					this.finish(message);
 					break;
 				}
 
@@ -338,7 +342,7 @@ export class LocaiClient {
 				// A cancel during tool execution ends the turn here, rather
 				// than sending the results back for another model turn.
 				if (controller.signal.aborted) {
-					this.emit({ type: 'done', message, usage: this.lastUsage });
+					this.finish(message);
 					break;
 				}
 			}
@@ -381,15 +385,23 @@ export class LocaiClient {
 		this.history.push(message);
 
 		if (stopReason === 'aborted' || toolCalls.length === 0) {
-			this.emit({ type: 'done', message, usage: this.lastUsage });
+			this.finish(message);
 		} else {
 			this.emit({ type: 'error', error: new Error(failure) });
 		}
 	}
 
+	/** Reports the end of a reply, with what it took. */
+	private finish(message: ChatMessage): void {
+		const stats = replyStats(this.requestStats);
+		if (stats) message.stats = stats;
+		this.emit({ type: 'done', message, usage: this.lastUsage });
+	}
+
 	private async runCompact(controller: AbortController): Promise<boolean> {
 		if (this.history.length === 0) return false;
 		this.lastUsage = undefined;
+		this.requestStats = [];
 		const request: ChatMessage = { role: 'user', content: COMPACT_PROMPT };
 		try {
 			const { assistantText, stopReason } = await this.streamTurn(controller, {
@@ -411,7 +423,7 @@ export class LocaiClient {
 				this.compacted.push(...this.history);
 				this.history.splice(0, this.history.length, request, message);
 			}
-			this.emit({ type: 'done', message, usage: this.lastUsage });
+			this.finish(message);
 			if (stopReason !== 'completed') return false;
 			this.emit({ type: 'settled', compacted: true });
 			return true;
@@ -480,6 +492,7 @@ export class LocaiClient {
 			...(opts.extraMessages ?? []),
 		];
 
+		const started = Date.now();
 		const stream = streamChatCompletion(
 			{
 				endpoint: this.options.endpoint,
@@ -500,6 +513,10 @@ export class LocaiClient {
 		const accumulator = new ToolCallAccumulator();
 		let assistantText = '';
 		let cutOff = false;
+		let tokens: number | undefined;
+		let writingMs: number | undefined;
+		let firstOutput: number | undefined;
+		let lastOutput: number | undefined;
 
 		try {
 			for await (const chunk of stream) {
@@ -524,7 +541,15 @@ export class LocaiClient {
 						});
 					}
 				}
-				if (chunk.usage) this.lastUsage = chunk.usage;
+				if (chunk.content || chunk.reasoning || chunk.toolCallDeltas) {
+					lastOutput = Date.now();
+					firstOutput ??= lastOutput;
+				}
+				if (chunk.usage) {
+					this.lastUsage = chunk.usage;
+					tokens = chunk.usage.completionTokens;
+				}
+				writingMs = chunk.writingMs ?? writingMs;
 				if (chunk.cutOff) cutOff = true;
 				if (chunk.done) break;
 			}
@@ -532,6 +557,10 @@ export class LocaiClient {
 			// A cancel surfaces as a failed read; keep what streamed so far.
 			if (!controller.signal.aborted) throw err;
 		}
+
+		// 0 when the reply came in one piece, which says nothing about speed.
+		writingMs ??= (lastOutput ?? 0) - (firstOutput ?? 0) || undefined;
+		this.requestStats.push({ tokens, totalMs: Date.now() - started, writingMs });
 
 		const aborted = controller.signal.aborted;
 		return {

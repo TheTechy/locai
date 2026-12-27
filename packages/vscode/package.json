@@ -182,6 +182,11 @@
 					"enumItemLabels": ["Off", "70%", "75%", "80%", "85%", "90%"],
 					"markdownDescription": "How full the context may get before locai compacts the chat, as `/compact` does. It happens when you send your next message. Choose a lower figure if summaries run out of room. Needs to know the context size: if no total is shown next to the model name, set `#locai.contextWindow#`."
 				},
+				"locai.showReplyStats": {
+					"type": "boolean",
+					"default": false,
+					"description": "Show tokens, time and speed under each reply. Useful for comparing models and settings. Also applies to replies already in the chat."
+				},
 				"locai.showToolCalls": {
 					"type": "boolean",
 					"default": false,
