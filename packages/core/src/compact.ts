@@ -12,3 +12,18 @@ export const COMPACT_PROMPT = `Summarise our conversation so far. Your summary w
 - what is unfinished, and the next step
 
 Be specific: keep exact names, paths, values and short code snippets where they matter. Leave out pleasantries and dead ends. Reply with the summary only.`;
+
+/** Compacting later than this leaves too little room to write the summary. */
+const AUTO_COMPACT_MAX_PERCENT = 90;
+const AUTO_COMPACT_MIN_PERCENT = 70;
+
+/**
+ * Whether the conversation has filled enough of the context to compact it
+ * before the next message. Never, if `atPercent` is 0 or either size is
+ * unknown (`used` undefined, `contextWindow` 0).
+ */
+export function shouldAutoCompact(used: number | undefined, contextWindow: number, atPercent: number): boolean {
+	if (used === undefined || contextWindow <= 0 || atPercent <= 0) return false;
+	const percent = Math.min(AUTO_COMPACT_MAX_PERCENT, Math.max(AUTO_COMPACT_MIN_PERCENT, atPercent));
+	return used >= (contextWindow * percent) / 100;
+}

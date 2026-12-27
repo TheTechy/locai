@@ -21,6 +21,8 @@ export interface TransportChunk {
 	 */
 	toolCallDeltas?: ToolCallDelta[];
 	usage?: Usage;
+	/** The server stopped here because it ran out of tokens, not because the reply was finished. */
+	cutOff?: boolean;
 	done: boolean;
 }
 
@@ -309,6 +311,8 @@ function chunkFromCompletion(json: unknown): TransportChunk | null {
 			};
 		});
 	}
+
+	if (choices?.[0]?.finish_reason === 'length') chunk.cutOff = true;
 
 	const usage = obj.usage as Record<string, unknown> | undefined;
 	if (usage) {

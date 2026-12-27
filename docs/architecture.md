@@ -133,7 +133,14 @@ Typing `/prompt` in the chat shows the prompt exactly as it is sent.
 
 `/compact` asks the model to summarise the conversation, and the summary then replaces
 the history the model sees. The original messages are kept separately, so the user can
-still read, export and save the whole chat.
+still read, export and save the whole chat. A summary that is stopped, fails or runs out
+of room is thrown away, and the conversation stays as it was.
+
+It also happens automatically, when a message is sent and the context is at least
+`locai.autoCompactAt` percent full. The summary has to fit in the space left, so the
+limit can't be set above 90%. If it doesn't succeed, the message goes back in the box,
+and that chat isn't compacted automatically again until `/compact` works. Nothing is
+compacted partway through a reply.
 
 ## Adapter
 
@@ -248,7 +255,7 @@ locai uses three addresses, all on the configured server:
 |---|---|
 | `/v1/chat/completions` | Chatting and compacting |
 | `/v1/models` | The connection test |
-| `/props` | Finding the context size (llama.cpp only; others can set `locai.contextWindow`) |
+| `/props` | Finding the context size, before each message (llama.cpp only; others can set `locai.contextWindow`) |
 
 If the server is on another computer, the conversation and any file contents in it are
 sent there. Commands the user approves can also use the network.

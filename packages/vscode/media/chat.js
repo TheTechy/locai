@@ -1374,7 +1374,12 @@
 				addNote('notice', msg.text);
 				break;
 			case 'compactStart':
-				compactDivider = addNote('compact-divider', 'Compacting conversation…');
+				compactDivider = addNote(
+					'compact-divider',
+					msg.automatic
+						? 'The context is nearly full. Compacting before your message is sent…'
+						: 'Compacting conversation…'
+				);
 				break;
 			case 'compactEnd':
 				if (compactDivider) {
@@ -1383,6 +1388,12 @@
 						: 'Not compacted. The conversation is unchanged.';
 				}
 				compactDivider = null;
+				break;
+			case 'unsent':
+				// Back in the box, so nothing the user wrote is lost.
+				inputEl.value = msg.text;
+				pendingAttachments.push(...msg.attachments);
+				renderAttachments();
 				break;
 			case 'streamStart':
 				hideBookmarkButton();

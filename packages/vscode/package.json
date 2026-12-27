@@ -173,7 +173,14 @@
 				"locai.contextWindow": {
 					"type": "number",
 					"default": 0,
-					"description": "Total context window size in tokens, shown as the total next to the model name. 0 (default) = auto-detect from the server's /props endpoint."
+					"markdownDescription": "Total context window size in tokens, shown next to the model name and used by `#locai.autoCompactAt#`. It doesn't change the server's own limit, so enter the size your server was started with. 0 (default) = auto-detect from the server's /props endpoint (llama.cpp)."
+				},
+				"locai.autoCompactAt": {
+					"type": "integer",
+					"default": 85,
+					"enum": [0, 70, 75, 80, 85, 90],
+					"enumItemLabels": ["Off", "70%", "75%", "80%", "85%", "90%"],
+					"markdownDescription": "How full the context may get before locai compacts the chat, as `/compact` does. It happens when you send your next message. Choose a lower figure if summaries run out of room. Needs to know the context size: if no total is shown next to the model name, set `#locai.contextWindow#`."
 				},
 				"locai.showToolCalls": {
 					"type": "boolean",

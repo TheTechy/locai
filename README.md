@@ -103,7 +103,10 @@ Click it to include them.
 bookmarks and past chats.
 
 The numbers beside the model's name show how much of its context is in use. When
-it's nearly full, use `/compact` or start a new chat.
+it's 85% full, locai compacts the chat before sending your next message, so that
+message takes longer. This needs to know the context size: if no total is shown,
+set `locai.contextWindow`. One long task can still fill the context before it
+finishes, so start a new chat for a big one.
 
 ### Permission modes
 
@@ -142,7 +145,8 @@ Click the settings icon, or search for `locai` in VS Code's Settings.
 | `locai.maxTokens` | The longest reply allowed; 0 leaves it to the server |
 | `locai.maxToolIterations` | How many rounds of tool use one message allows |
 | `locai.terminalTimeout` | How many seconds a command may run |
-| `locai.contextWindow` | The context size shown; 0 asks the server, which works with llama.cpp |
+| `locai.contextWindow` | The context size locai works to; 0 asks the server, which works with llama.cpp |
+| `locai.autoCompactAt` | How full the context gets before the chat is compacted: 70–90%, or off |
 | `locai.showToolCalls` | Whether every tool call is shown in the chat, with its result |
 
 ## Getting good results from local models

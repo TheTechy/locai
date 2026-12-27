@@ -18,6 +18,7 @@ import {
 	conversationTitle,
 	conversationToMarkdown,
 	LocaiClient,
+	shouldAutoCompact,
 	testConnection,
 	transcriptItems,
 } from '@locai/core';
@@ -55,7 +56,7 @@ function log(message: string): void {
 
 /**
  * Context window (n_ctx) detected from the server's /props endpoint.
- * Cached per endpoint; null = not yet detected (or detection failed).
+ * Kept with its endpoint; null = not yet detected (or detection failed).
  */
 let detectedContextWindow: { endpoint: string; nCtx: number } | null = null;
 
@@ -88,6 +89,12 @@ let restoring: Promise<void> | null = null;
 
 /** Tokens the current conversation occupies; undefined = not reported. */
 let contextUsed: number | undefined = 0;
+
+/**
+ * The chat whose automatic compacting was stopped or failed. It isn't tried
+ * again there, or every message would run into it and never be sent.
+ */
+let autoCompactGaveUpOn: string | undefined;
 
 /**
  * Approvals awaiting the user's click, keyed by callId.
@@ -517,7 +524,7 @@ async function runAction(action: string): Promise<void> {
 			await startNewChat();
 			break;
 		case 'compact':
-			await compactConversation();
+			await compactConversation({ automatic: false });
 			break;
 		case 'export':
 			await exportConversation();
@@ -582,19 +589,37 @@ async function openInstructions(): Promise<void> {
 	}
 }
 
-async function compactConversation(): Promise<void> {
+/** Resolves to whether the conversation was compacted. */
+async function compactConversation(options: { automatic: boolean }): Promise<boolean> {
 	if (client!.getHistory().length === 0) {
 		postNotice('There is no conversation to compact yet.');
-		return;
+		return false;
 	}
 	// The summary streams into the panel like any reply, below a divider.
 	const item = itemCount();
-	panel?.webview.postMessage({ type: 'compactStart' });
+	panel?.webview.postMessage({ type: 'compactStart', automatic: options.automatic });
 	// The divider is an item too, so the summary comes after it.
 	panel?.webview.postMessage({ type: 'streamStart', item: item + 1 });
 	const compacted = await client!.compact();
 	if (!compacted) postItemCount();
 	panel?.webview.postMessage({ type: 'compactEnd', compacted });
+	return compacted;
+}
+
+/**
+ * Compacts a nearly full chat before the next message. Resolves to whether to
+ * go on and send it: not if compacting was stopped or failed.
+ */
+async function autoCompact(): Promise<boolean> {
+	const cfg = readSettings();
+	const chatId = currentChat?.id;
+	if (chatId !== undefined && chatId === autoCompactGaveUpOn) return true;
+	if (!shouldAutoCompact(contextUsed, resolveContextWindow(cfg), cfg.autoCompactAt)) return true;
+
+	log(`Compacting automatically: ${contextUsed} tokens used`);
+	if (await compactConversation({ automatic: true })) return true;
+	autoCompactGaveUpOn = chatId;
+	return false;
 }
 
 async function exportConversation(): Promise<void> {
@@ -688,6 +713,7 @@ function ensureClient(): void {
 			if (e.compacted) {
 				// The smaller size isn't known until the server counts the next request.
 				contextUsed = undefined;
+				autoCompactGaveUpOn = undefined;
 				postStatus();
 			}
 			saveCurrentChat();
@@ -805,17 +831,12 @@ function resolveContextWindow(cfg: ReturnType<typeof readSettings>): number {
  * Queries the llama.cpp server's /props endpoint for n_ctx and pushes the
  * result to the composer. The base URL is derived from the configured
  * endpoint (strip any OpenAI-compatible path, mount /props on the root).
- * Silently no-ops on failure — the total just stays hidden.
+ * Asked before every message, as a restarted server may have a new size.
+ * On failure the last known total stays, or it is hidden if there is none.
  */
 async function detectContextWindow(): Promise<void> {
 	const cfg = readSettings();
 	if (cfg.contextWindow > 0) return; // Explicit setting wins; no need to ask.
-	if (
-		detectedContextWindow &&
-		detectedContextWindow.endpoint === cfg.endpoint
-	) {
-		return; // Already known for this endpoint.
-	}
 
 	const propsUrl = toPropsUrl(cfg.endpoint);
 	if (!propsUrl) return;
@@ -994,6 +1015,7 @@ function readSettings() {
 		maxTokens: cfg.get<number>('maxTokens', 0),
 		maxToolIterations: cfg.get<number>('maxToolIterations', DEFAULT_MAX_TOOL_ITERATIONS),
 		contextWindow: cfg.get<number>('contextWindow', 0),
+		autoCompactAt: cfg.get<number>('autoCompactAt', 85),
 	};
 }
 
@@ -1004,7 +1026,13 @@ async function handleSend(text: string, attachments: unknown[]): Promise<void> {
 
 	log(`handleSend: ${text.slice(0, 80)}${text.length > 80 ? '…' : ''} (${typed.length} attachments)`);
 
-	await refreshProjectInstructions();
+	await Promise.all([refreshProjectInstructions(), detectContextWindow()]);
+
+	if (!(await autoCompact())) {
+		panel?.webview.postMessage({ type: 'unsent', text, attachments: typed });
+		postNotice('Your message was not sent. Send it again to carry on without compacting.');
+		return;
+	}
 
 	const attachmentNames = typed.map((a) => a.name ?? a.kind);
 	if (!currentChat) {

@@ -25,6 +25,7 @@ export {
 	transcriptItems,
 	TranscriptItem,
 } from './conversation';
+export { shouldAutoCompact } from './compact';
 export { conversationToMarkdown, ExportInfo } from './exportMarkdown';
 export { testConnection, ConnectionTestOptions, ConnectionTestResult } from './connection';
 export { streamChatCompletion, TransportChunk, TransportRequest, TransportOptions, ToolSchema, ToolCallDelta } from './transport';

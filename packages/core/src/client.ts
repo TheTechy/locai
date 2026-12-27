@@ -398,6 +398,11 @@ export class LocaiClient {
 				// A summary cut short by the user's reply limit would lose context.
 				noMaxTokens: true,
 			});
+			if (stopReason === 'cutOff') {
+				throw new Error(
+					'The summary ran out of room, so the conversation was not compacted. Start a new chat, or restart your server with a larger context.'
+				);
+			}
 			const message: ChatMessage = { role: 'assistant', content: assistantText };
 			if (stopReason === 'completed') {
 				if (!assistantText.trim()) {
@@ -452,7 +457,8 @@ export class LocaiClient {
 	/**
 	 * Streams one assistant turn: emits token/toolCall deltas and returns
 	 * the assembled text plus accumulated tool calls. Resolves early (with
-	 * stopReason 'aborted') if the request is cancelled mid-stream.
+	 * stopReason 'aborted') if the request is cancelled mid-stream; 'cutOff'
+	 * means the server ran out of tokens before the reply was finished.
 	 */
 	private async streamTurn(
 		controller: AbortController,
@@ -466,7 +472,7 @@ export class LocaiClient {
 	): Promise<{
 		assistantText: string;
 		toolCalls: ToolCall[];
-		stopReason: 'completed' | 'aborted';
+		stopReason: 'completed' | 'cutOff' | 'aborted';
 	}> {
 		const messages: ChatMessage[] = [
 			{ role: 'system', content: this.getSystemPrompt() },
@@ -493,6 +499,7 @@ export class LocaiClient {
 
 		const accumulator = new ToolCallAccumulator();
 		let assistantText = '';
+		let cutOff = false;
 
 		try {
 			for await (const chunk of stream) {
@@ -518,6 +525,7 @@ export class LocaiClient {
 					}
 				}
 				if (chunk.usage) this.lastUsage = chunk.usage;
+				if (chunk.cutOff) cutOff = true;
 				if (chunk.done) break;
 			}
 		} catch (err) {
@@ -530,7 +538,7 @@ export class LocaiClient {
 			assistantText,
 			// Calls cut off mid-stream have partial arguments and won't be run.
 			toolCalls: aborted ? [] : accumulator.getCalls(),
-			stopReason: aborted ? 'aborted' : 'completed',
+			stopReason: aborted ? 'aborted' : cutOff ? 'cutOff' : 'completed',
 		};
 	}
 }
