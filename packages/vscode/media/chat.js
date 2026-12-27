@@ -933,7 +933,8 @@
 
 	// ---- attachments ------------------------------------------------------
 
-	const MAX_ATTACHMENT_BYTES = 1024 * 1024; // 1 MB guard against huge files
+	// Which files are allowed lives in attachments.js (loaded first, and unit-tested).
+	const { attachmentProblem, MAX_ATTACHMENT_BYTES } = /** @type {any} */ (globalThis).locaiAttachments;
 
 	/** The open file or selection, offered but not attached until clicked. */
 	/** @type {{ kind: string; name: string; label: string } | null} */
@@ -981,11 +982,12 @@
 		renderAttachments();
 	}
 
-	/** @param {Array<{ name: string; size: number; content: string; kind?: string }>} files */
+	/** @param {Array<{ name: string; size: number; content?: string; kind?: string }>} files */
 	function addAttachments(files) {
 		for (const file of files) {
-			if (file.size > MAX_ATTACHMENT_BYTES) {
-				addMessage('error', 'Attachment too large (max 1 MB): ' + file.name);
+			const problem = attachmentProblem(file);
+			if (problem) {
+				addMessage('error', `${file.name} was not attached. ${problem}`);
 				continue;
 			}
 			pendingAttachments.push({
@@ -1011,17 +1013,21 @@
 
 	attachBtn.addEventListener('click', () => fileInput.click());
 
-	/** @param {FileList | null | undefined} fileList */
+	/**
+	 * Reads files as text. One that is too big or can't be read has no content.
+	 * @param {FileList | null | undefined} fileList
+	 */
 	function readFiles(fileList) {
 		const files = Array.from(fileList || []);
 		return Promise.all(
 			files.map(
 				(f) =>
 					new Promise((resolve) => {
+						if (f.size > MAX_ATTACHMENT_BYTES) return resolve({ name: f.name, size: f.size });
 						const reader = new FileReader();
 						reader.onload = () =>
 							resolve({ name: f.name, size: f.size, content: String(reader.result) });
-						reader.onerror = () => resolve({ name: f.name, size: f.size, content: '' });
+						reader.onerror = () => resolve({ name: f.name, size: f.size });
 						reader.readAsText(f);
 					})
 			)

@@ -1089,6 +1089,9 @@ function renderWebviewHtml(
 	const slashMenuUri = webview.asWebviewUri(
 		vscode.Uri.joinPath(extensionUri, 'media', 'slashMenu.js')
 	);
+	const attachmentsUri = webview.asWebviewUri(
+		vscode.Uri.joinPath(extensionUri, 'media', 'attachments.js')
+	);
 	const textAnchorUri = webview.asWebviewUri(
 		vscode.Uri.joinPath(extensionUri, 'media', 'textAnchor.js')
 	);
@@ -1118,6 +1121,7 @@ ${readMediaFile(vscode.Uri.joinPath(extensionUri, 'media', 'chat.css'))}
 ${body}
 <script nonce="${nonce}" src="${markdownUri}"></script>
 <script nonce="${nonce}" src="${slashMenuUri}"></script>
+<script nonce="${nonce}" src="${attachmentsUri}"></script>
 <script nonce="${nonce}" src="${textAnchorUri}"></script>
 <script nonce="${nonce}" src="${scriptUri}"></script>
 </body>

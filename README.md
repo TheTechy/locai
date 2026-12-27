@@ -86,9 +86,9 @@ Open a project and ask:
 
 ## Using locai
 
-**Add files** with the **+** button or by dragging them in. The dashed chip above
-the message box offers the file you have open, or the lines you've selected.
-Click it to include them.
+**Add files** with the **+** button or by dragging them in: text files only, up to
+1 MB each. The dashed chip above the message box offers the file you have open, or
+the lines you've selected. Click it to include them.
 
 **Type `/`** for actions:
 
