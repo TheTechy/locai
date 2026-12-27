@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import * as vscode from 'vscode';
-import { DIAGNOSTICS_MAX_ENTRIES, ToolCall, ToolResult } from '@locai/core';
+import { ToolCall, ToolResult } from '@locai/core';
+import { diagnosticsReport } from '../diagnosticsReport';
 import { describeError, fail, ok, parseArgs, resolveWorkspacePath } from './common';
 
 export async function executeDiagnostics(call: ToolCall): Promise<ToolResult> {
@@ -30,7 +31,7 @@ export async function executeDiagnostics(call: ToolCall): Promise<ToolResult> {
 			const uri = vscode.Uri.file(target!);
 			entries = [[uri, vscode.languages.getDiagnostics(uri)]];
 		} else {
-			// Whole workspace: gather diagnostics for every open/known file.
+			// Every file VS Code has diagnostics for, which may not be the whole workspace.
 			entries = vscode.languages.getDiagnostics();
 		}
 
@@ -50,28 +51,17 @@ export async function executeDiagnostics(call: ToolCall): Promise<ToolResult> {
 		};
 
 		const lines: string[] = [];
-		let total = 0;
 		for (const [uri, diagnostics] of entries) {
-			if (diagnostics.length === 0) continue;
 			const rel = vscode.workspace.asRelativePath(uri, false);
 			for (const d of diagnostics) {
-				if (lines.length >= DIAGNOSTICS_MAX_ENTRIES) break;
 				const { line, character } = d.range.start;
 				lines.push(
 					`${severityLabel(d.severity)} ${rel}:${line + 1}:${character + 1}: ${d.message}`
 				);
-				total++;
 			}
-			if (lines.length >= DIAGNOSTICS_MAX_ENTRIES) break;
 		}
 
-		if (lines.length === 0) {
-			lines.push('(no diagnostics)');
-		} else if (total >= DIAGNOSTICS_MAX_ENTRIES) {
-			lines.push(`... capped at ${DIAGNOSTICS_MAX_ENTRIES} entries.`);
-		}
-
-		return ok(call, lines.join('\n'));
+		return ok(call, diagnosticsReport(lines));
 	} catch (err) {
 		const message = describeError(err);
 		return fail(call, `Failed to collect diagnostics: ${message}`);

@@ -192,7 +192,7 @@ export const GREP_TIMEOUT_MS = 10_000;
 
 /**
  * Reports IDE diagnostics (compiler/linter errors and warnings) for a
- * file or the whole workspace. Read-only, so no confirmation prompt is
+ * file, or every file the IDE has checked. Read-only, so no confirmation prompt is
  * needed; the adapter enforces the entry cap and formats severities.
  */
 export const DIAGNOSTICS_TOOL: ToolDefinition = {
@@ -201,10 +201,11 @@ export const DIAGNOSTICS_TOOL: ToolDefinition = {
 		function: {
 			name: 'diagnostics',
 			description:
-				'Report IDE diagnostics (errors, warnings, hints) for a file or ' +
-				'the workspace. Use when the user asks what is wrong with the ' +
-				'code, or to check for compile/lint errors. Omit the path to ' +
-				'report diagnostics for the whole workspace.',
+				'Report IDE diagnostics (errors, warnings, hints) for a file, or ' +
+				'for every file the IDE has checked if the path is omitted. Use ' +
+				'when the user asks what is wrong with the code, or to check for ' +
+				'compile/lint errors. Files that are not open may not have been ' +
+				'checked, so finding none does not prove the code is correct.',
 			parameters: {
 				type: 'object',
 				properties: {
@@ -212,7 +213,7 @@ export const DIAGNOSTICS_TOOL: ToolDefinition = {
 						type: 'string',
 						description:
 							'File path relative to the workspace root. ' +
-							'Defaults to the whole workspace when omitted.',
+							'Defaults to every file the IDE has checked when omitted.',
 					},
 				},
 				required: [],
