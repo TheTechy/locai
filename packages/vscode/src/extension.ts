@@ -90,14 +90,6 @@ let restoring: Promise<void> | null = null;
 let contextUsed: number | undefined = 0;
 
 /**
- * Debug visibility flag for gear (info) cards. When false, ⚙ tool-call
- * cards are never sent to the webview — only the interactive cards
- * (✎ diff approval, 💬 ask_user) reach the user. Toggled here while we
- * validate the clean-UI idea; a settings page will own this later.
- */
-const DISPLAY_DEBUG_CARDS = false;
-
-/**
  * Approvals awaiting the user's click, keyed by callId.
  * The webview's 'approvalResponse' message settles them; a cancelled one counts
  * as rejected. Kept module-level so the message handler can reach it.
@@ -659,7 +651,7 @@ function ensureClient(): void {
 	});
 	client.on('toolCall', (e) => {
 		if (e.type === 'toolCall') {
-			if (!DISPLAY_DEBUG_CARDS) return;
+			if (!vscode.workspace.getConfiguration('locai').get<boolean>('showToolCalls', false)) return;
 			// Core already accumulates deltas; forward snapshots so the
 			// UI streams progressively.
 			panel?.webview.postMessage({
@@ -673,7 +665,8 @@ function ensureClient(): void {
 	});
 	client.on('toolResult', (e) => {
 		if (e.type === 'toolResult') {
-			if (!DISPLAY_DEBUG_CARDS) return;
+			// Sent whatever the setting, so a card already on screen still
+			// finishes if the setting is turned off. Without a card, the panel ignores it.
 			panel?.webview.postMessage({
 				type: 'toolResult',
 				id: e.result.callId,

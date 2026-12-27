@@ -1036,6 +1036,8 @@
 
 			entry = { cardEl: card, bodyEl, nameEl, statusEl };
 			toolCallCards.set(msg.id, entry);
+			// Counted here because one call arrives as many messages.
+			stepCount++;
 		}
 
 		if (msg.name) entry.nameEl.textContent = msg.name;
@@ -1449,7 +1451,6 @@
 				}
 				break;
 			case 'toolCall':
-				stepCount++;
 				currentTool = `Running ${msg.name || 'tool'}\u2026`;
 				upsertToolCall(msg);
 				break;

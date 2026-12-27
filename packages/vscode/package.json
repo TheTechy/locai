@@ -175,6 +175,11 @@
 					"default": 0,
 					"description": "Total context window size in tokens, shown as the total next to the model name. 0 (default) = auto-detect from the server's /props endpoint."
 				},
+				"locai.showToolCalls": {
+					"type": "boolean",
+					"default": false,
+					"description": "Show a card in the chat for every tool call, with exactly what the model sent and what it got back. Approval cards and questions are always shown."
+				},
 				"locai.debug": {
 					"type": "boolean",
 					"default": false,

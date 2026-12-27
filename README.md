@@ -143,6 +143,7 @@ Click the settings icon, or search for `locai` in VS Code's Settings.
 | `locai.maxToolIterations` | How many rounds of tool use one message allows |
 | `locai.terminalTimeout` | How many seconds a command may run |
 | `locai.contextWindow` | The context size shown; 0 asks the server, which works with llama.cpp |
+| `locai.showToolCalls` | Whether every tool call is shown in the chat, with its result |
 
 ## Getting good results from local models
 
