@@ -10,12 +10,12 @@
 	// Tiny, dependency-free markdown renderer built entirely with DOM APIs
 	// (the webview CSP forbids inline scripts and trustedTypes is off, so
 	// innerHTML with model output is not an option). Everything the parser
-	// emits is either escaped text or a whitelisted element; there is no
-	// path from model output to an attribute, URL, or script.
+	// emits is either escaped text or a whitelisted element. The only model
+	// output that reaches an attribute is a link's address, checked by linkTo.
 	//
 	// Supported: #–#### headings, - / * / 1. lists (nested by indent),
 	// fenced ``` blocks (in list items too), tables, blockquotes, hr, and inline code, bold,
-	// italic, strikethrough, and links (http/https only).
+	// italic, strikethrough, and links and plain addresses (http/https only).
 
 	const CODE_FENCE_RE = /^(\s*)```([a-zA-Z0-9+-]*)\s*$/;
 	const HEADING_RE = /^(#{1,4})\s+(.*)$/;
@@ -25,10 +25,67 @@
 	const INDENTED_RE = /^(\t| {2,})/;
 	const QUOTE_RE = /^>\s?(.*)$/;
 	const LINK_RE = /\[([^\]\n]*)\]\((https?:\/\/[^\s)]+)\)/g;
+	// Stops at invisible characters, which could change how an address reads.
+	const ADDRESS_RE = /\bhttps?:\/\/[^\s<>"'`*\p{C}]+/gu;
 	const CODE_RE = /`([^`\n]+)`/g;
 	const BOLD_RE = /\*\*([^*\n]+)\*\*/g;
 	const ITALIC_RE = /\*([^*\n]+)\*/g;
 	const STRIKE_RE = /~~([^~\n]+)~~/g;
+
+	/**
+	 * An empty link to `address`, or null if it isn't valid or is disguised:
+	 * http://localhost:5173@evil.com looks local but goes to evil.com.
+	 * @param {string} address
+	 */
+	function linkTo(address) {
+		let url;
+		try {
+			url = new URL(address);
+		} catch {
+			return null;
+		}
+		if (url.username || url.password) return null;
+		const a = document.createElement('a');
+		a.href = address;
+		// The label can say anything, so hovering shows the real address, with
+		// lookalike letters in the site's name spelled out (xn--...).
+		a.title = url.href;
+		// Model-generated links open externally; never navigate the webview.
+		a.target = '_blank';
+		a.rel = 'noopener';
+		return a;
+	}
+
+	/** Drops the punctuation of the sentence around an address. @param {string} match */
+	function trimAddress(match) {
+		let address = match;
+		for (;;) {
+			const unopened = address.endsWith(')') && address.split(')').length > address.split('(').length;
+			if (!unopened && !/[.,;:!?\]}~]$/.test(address)) return address;
+			address = address.slice(0, -1);
+		}
+	}
+
+	/**
+	 * Plain text as nodes, with its web addresses as links.
+	 * @param {string} text
+	 */
+	function linkify(text) {
+		/** @type {Array<Node>} */
+		const nodes = [];
+		let end = 0;
+		for (const match of text.matchAll(ADDRESS_RE)) {
+			const address = trimAddress(match[0]);
+			const a = linkTo(address);
+			if (!a) continue;
+			a.textContent = address;
+			if (match.index > end) nodes.push(document.createTextNode(text.slice(end, match.index)));
+			nodes.push(a);
+			end = match.index + address.length;
+		}
+		if (end < text.length) nodes.push(document.createTextNode(text.slice(end)));
+		return nodes;
+	}
 
 	/** Parses one inline span into DOM nodes (no HTML ever created here). */
 	function parseInline(text) {
@@ -87,16 +144,23 @@
 		// Code first: its content is literal, so later passes must not touch it.
 		let s = String(text).replace(CODE_RE, (_, code) => {
 			const node = document.createElement('code');
-			node.textContent = code;
+			for (const child of linkify(code)) node.appendChild(child);
 			return keep(node);
 		});
-		s = s.replace(LINK_RE, (_, label, href) => {
-			const a = document.createElement('a');
-			a.href = href;
-			// Model-generated links open externally; never navigate the webview.
-			a.target = '_blank';
-			a.rel = 'noopener';
-			return keep(fill(a, label));
+		s = s.replace(LINK_RE, (match, label, href) => {
+			const a = linkTo(href);
+			if (!a) return match;
+			fill(a, label);
+			// Code in the label may hold a link of its own; keep only this one.
+			for (const code of a.children) code.textContent = code.textContent;
+			return keep(a);
+		});
+		s = s.replace(ADDRESS_RE, (match) => {
+			const address = trimAddress(match);
+			const a = linkTo(address);
+			if (!a) return match;
+			a.textContent = address;
+			return keep(a) + match.slice(address.length);
 		});
 		s = s.replace(BOLD_RE, (_, t) => keep(wrap('strong', t)));
 		s = s.replace(ITALIC_RE, (_, t) => keep(wrap('em', t)));
@@ -189,7 +253,7 @@
 				const pre = document.createElement('pre');
 				const code = document.createElement('code');
 				if (fence[2]) code.classList.add('lang-' + fence[2]);
-				code.textContent = codeLines.join('\n');
+				for (const child of linkify(codeLines.join('\n'))) code.appendChild(child);
 				pre.appendChild(code);
 				parentFor(line).appendChild(pre);
 				continue;
@@ -300,7 +364,7 @@
 		}
 	}
 
-	const api = { parseInline, renderMarkdown };
+	const api = { parseInline, linkify, renderMarkdown };
 	// @ts-ignore -- `module` exists only when loaded by Node (tests).
 	if (typeof module === 'object' && module.exports) module.exports = api;
 	else /** @type {any} */ (globalThis).locaiMarkdown = api;

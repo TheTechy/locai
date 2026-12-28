@@ -80,7 +80,7 @@
 	const pendingAttachments = [];
 
 	// Markdown rendering lives in markdown.js (loaded first, and unit-tested).
-	const { renderMarkdown } = /** @type {any} */ (globalThis).locaiMarkdown;
+	const { renderMarkdown, linkify } = /** @type {any} */ (globalThis).locaiMarkdown;
 
 	/**
 	 * @param {string} role
@@ -1214,7 +1214,7 @@
 			outputEl.className = 'command-output';
 			card.appendChild(outputEl);
 		}
-		outputEl.textContent = output;
+		outputEl.replaceChildren(...linkify(output));
 		outputEl.scrollTop = outputEl.scrollHeight;
 		scrollToEnd();
 	}

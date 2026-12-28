@@ -214,12 +214,14 @@ body {
 	margin: 12px 0;
 }
 
-.message.assistant .body a {
+.message.assistant .body a,
+.command-output a {
 	color: var(--vscode-textLink-foreground, #3794ff);
 	text-decoration: none;
 }
 
-.message.assistant .body a:hover {
+.message.assistant .body a:hover,
+.command-output a:hover {
 	text-decoration: underline;
 }
 

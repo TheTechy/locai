@@ -14,6 +14,7 @@ class FakeElement {
 	href = '';
 	start = 1;
 	target = '';
+	title = '';
 	rel = '';
 	classList = { add: (name: string) => this.classes.push(name) };
 
@@ -57,6 +58,7 @@ function html(node: FakeElement | FakeText): string {
 // Compiled tests run from dist-test/test; the webview scripts stay in media/.
 const markdown = require(path.join(__dirname, '..', '..', 'media', 'markdown.js')) as {
 	parseInline(text: string): Array<FakeElement | FakeText>;
+	linkify(text: string): Array<FakeElement | FakeText>;
 	renderMarkdown(container: FakeElement, markdown: string): void;
 };
 
@@ -205,4 +207,67 @@ test('plain text, including digits, is untouched', () => {
 
 test('only http and https links become links', () => {
 	assert.equal(inline('[x](javascript:alert(1))'), '[x](javascript:alert(1))');
+});
+
+// ---- plain addresses ------------------------------------------------------------
+
+const linkified = (text: string) => markdown.linkify(text).map(html).join('');
+const link = (address: string) => `<a href="${address}">${address}</a>`;
+
+test('a plain address in a reply becomes a link', () => {
+	assert.equal(inline('Open http://localhost:5173/ now'), `Open ${link('http://localhost:5173/')} now`);
+	assert.equal(inline('**http://localhost:5173**'), `<strong>${link('http://localhost:5173')}</strong>`);
+});
+
+test('an address in code becomes a link', () => {
+	assert.equal(inline('`http://localhost:5173`'), `<code>${link('http://localhost:5173')}</code>`);
+	assert.equal(
+		blocks('```', 'curl http://localhost:5173', '```'),
+		`<pre><code>curl ${link('http://localhost:5173')}</code></pre>`
+	);
+});
+
+test('punctuation after an address is not part of it', () => {
+	assert.equal(inline('See https://a.com/b.'), `See ${link('https://a.com/b')}.`);
+	assert.equal(inline('(at https://a.com/b)'), `(at ${link('https://a.com/b')})`);
+	assert.equal(inline('https://a.com/b_(c)'), link('https://a.com/b_(c)'));
+});
+
+test('addresses in command output become links and the rest is unchanged', () => {
+	assert.equal(
+		linkified('  **ready**\n  Local:   http://localhost:5173/\n  Docs: https://a.com\n'),
+		`  **ready**\n  Local:   ${link('http://localhost:5173/')}\n  Docs: ${link('https://a.com')}\n`
+	);
+});
+
+test('an address that disguises where it goes stays as text', () => {
+	for (const text of ['http://localhost:5173@evil.com', '[app](http://localhost:5173@evil.com/)', 'https://user:pw@evil.com']) {
+		assert.equal(inline(text), text);
+		assert.equal(linkified(text), text);
+	}
+});
+
+test('other schemes and invalid addresses stay as text', () => {
+	for (const text of ['file:///etc/passwd', 'command:workbench.action.quit', 'vscode://x/y', 'http://localhost:${port}/']) {
+		assert.equal(inline(text), text);
+		assert.equal(linkified(text), text);
+	}
+});
+
+test('an address ends at an invisible character', () => {
+	assert.equal(linkified('https://a.com/\u202egro.b'), `${link('https://a.com/')}\u202egro.b`);
+});
+
+test('hovering a link shows where it really goes', () => {
+	const title = (text: string) => (markdown.parseInline(text)[0] as FakeElement).title;
+	assert.equal(title('[https://good.com](https://evil.com/x)'), 'https://evil.com/x');
+	// The first letter is a Cyrillic "а".
+	assert.equal(title('https://\u0430pple.com'), 'https://xn--pple-43d.com/');
+});
+
+test('a label that shows a different address in code has only one link', () => {
+	assert.equal(
+		inline('[`https://good.com`](https://evil.com)'),
+		'<a href="https://evil.com"><code>https://good.com</code></a>'
+	);
 });
