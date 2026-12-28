@@ -910,6 +910,24 @@
 		return el;
 	}
 
+	// Which prompt comes next lives in promptHistory.js (loaded first, and unit-tested).
+	const promptHistory = /** @type {any} */ (globalThis).locaiPromptHistory.createPromptHistory();
+
+	/**
+	 * Brings back an earlier prompt with the arrow keys. Returns whether the key was used.
+	 * @param {KeyboardEvent} e
+	 */
+	function handlePromptHistoryKey(e) {
+		if (e.isComposing || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return false;
+		const prompt = promptHistory.move(e.key, inputEl.value, inputEl.selectionStart, inputEl.selectionEnd);
+		if (prompt === null) return false;
+		e.preventDefault();
+		inputEl.value = prompt;
+		inputEl.setSelectionRange(prompt.length, prompt.length);
+		inputEl.scrollTop = inputEl.scrollHeight;
+		return true;
+	}
+
 	function send() {
 		if (slashActions.length > 0 && hasSlashCommand()) {
 			runSlashAction(slashActions[slashIndex]);
@@ -924,6 +942,7 @@
 			text,
 			attachments: pendingAttachments.slice(),
 		});
+		promptHistory.add(text);
 		inputEl.value = '';
 		clearAttachments();
 		// Keep the conversation fluid: focus stays (or returns to) the
@@ -1389,7 +1408,7 @@
 	settingsBtn.addEventListener('click', () => vscode.postMessage({ type: 'openSettings' }));
 
 	inputEl.addEventListener('keydown', (e) => {
-		if (handleSlashKey(e)) return;
+		if (handleSlashKey(e) || handlePromptHistoryKey(e)) return;
 		if (e.key === 'Tab' && e.shiftKey && modes.length > 0) {
 			e.preventDefault();
 			const next = (modes.findIndex((mode) => mode.id === currentMode) + 1) % modes.length;
@@ -1426,6 +1445,9 @@
 						: 'Not compacted. The conversation is unchanged.';
 				}
 				compactDivider = null;
+				break;
+			case 'promptHistory':
+				promptHistory.set(msg.prompts);
 				break;
 			case 'unsent':
 				// Back in the box, so nothing the user wrote is lost.

@@ -1,6 +1,6 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import { ConversationState, parseConversation } from '@locai/core';
+import { ConversationState, parseConversation, transcriptItems } from '@locai/core';
 import { Bookmark, parseBookmark, withBookmark } from './bookmarks';
 
 export interface ChatInfo {
@@ -48,6 +48,25 @@ export class ChatStore {
 					});
 			}
 			return chats.sort((a, b) => b.updatedAt - a.updatedAt);
+		});
+	}
+
+	/** What the user typed in every chat, oldest first, by when each chat was last used. */
+	prompts(): Promise<string[]> {
+		return this.enqueue(async () => {
+			const chats: Array<{ updatedAt: number; prompts: string[] }> = [];
+			for (const file of await this.files()) {
+				const chat = await this.read(file);
+				if (!chat) continue;
+				const { compacted, history } = chat.conversation;
+				chats.push({
+					updatedAt: chat.updatedAt,
+					prompts: transcriptItems([...compacted, ...history]).flatMap((item) =>
+						item.kind === 'user' && item.text ? [item.text] : []
+					),
+				});
+			}
+			return chats.sort((a, b) => a.updatedAt - b.updatedAt).flatMap((chat) => chat.prompts);
 		});
 	}
 

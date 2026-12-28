@@ -102,3 +102,23 @@ test('chats saved before bookmarks existed still load', async (t) => {
 	await fs.writeFile(path.join(dir, 'a.json'), JSON.stringify(old));
 	assert.deepEqual((await store.load('a'))?.bookmarks, []);
 });
+
+test('prompts come from every chat as typed, the most recently used chat last', async (t) => {
+	const { store } = await makeStore(t);
+	await store.save(
+		chat('new', 2, {
+			conversation: {
+				compacted: [{ role: 'user', content: 'before compacting' }],
+				history: [
+					{ role: 'assistant', content: 'a reply' },
+					{ role: 'user', content: 'typed, plus a file', source: { text: 'typed', attachmentNames: ['a.txt'] } },
+				],
+			},
+		})
+	);
+	await store.save(chat('old', 1));
+	assert.deepEqual(await store.prompts(), ['old', 'before compacting', 'typed']);
+
+	await store.remove('new');
+	assert.deepEqual(await store.prompts(), ['old']);
+});

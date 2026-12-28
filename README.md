@@ -86,6 +86,10 @@ Open a project and ask:
 1 MB each. The dashed chip above the message box offers the file you have open, or
 the lines you've selected. Click it to include them.
 
+**Press ↑** in the message box to bring back earlier prompts from this project, and
+**↓** to return to what you were typing. If you've started a message, move the
+cursor to its start first.
+
 **Type `/`** for actions:
 
 | Action | What it does |

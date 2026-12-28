@@ -4,6 +4,8 @@
 
 - Web addresses in replies and command output are now clickable. Hover over a
   link to see where it really goes.
+- Press the up and down arrows in the message box to bring back your last 100
+  prompts in this project. Deleting a chat removes its prompts too.
 
 ## 0.1.0
 

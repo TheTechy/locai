@@ -241,6 +241,7 @@ function setUpPanel(context: vscode.ExtensionContext, created: vscode.WebviewPan
 				);
 				await restoring;
 				postChat();
+				await showErrors(postPromptHistory());
 				break;
 			case 'send':
 				// A quick first message belongs in the reopened chat, not before it.
@@ -421,6 +422,8 @@ async function deleteChat(id: string): Promise<void> {
 	if (id === currentChat?.id) await startNewChat();
 	await chatStore!.remove(id);
 	await postChatList();
+	// Its prompts go with it.
+	await postPromptHistory();
 }
 
 // ---- bookmarks ---------------------------------------------------------------
@@ -514,6 +517,11 @@ async function postChatList(): Promise<void> {
 		bookmarkCount: bookmarks.length,
 	}));
 	panel?.webview.postMessage({ type: 'chatList', chats, currentId: currentChat?.id });
+}
+
+/** Earlier prompts in this project, for the arrow keys. The panel adds new ones itself. */
+async function postPromptHistory(): Promise<void> {
+	panel?.webview.postMessage({ type: 'promptHistory', prompts: await chatStore!.prompts() });
 }
 
 function errorText(err: unknown): string {
@@ -1092,6 +1100,9 @@ function renderWebviewHtml(
 	const attachmentsUri = webview.asWebviewUri(
 		vscode.Uri.joinPath(extensionUri, 'media', 'attachments.js')
 	);
+	const promptHistoryUri = webview.asWebviewUri(
+		vscode.Uri.joinPath(extensionUri, 'media', 'promptHistory.js')
+	);
 	const textAnchorUri = webview.asWebviewUri(
 		vscode.Uri.joinPath(extensionUri, 'media', 'textAnchor.js')
 	);
@@ -1122,6 +1133,7 @@ ${body}
 <script nonce="${nonce}" src="${markdownUri}"></script>
 <script nonce="${nonce}" src="${slashMenuUri}"></script>
 <script nonce="${nonce}" src="${attachmentsUri}"></script>
+<script nonce="${nonce}" src="${promptHistoryUri}"></script>
 <script nonce="${nonce}" src="${textAnchorUri}"></script>
 <script nonce="${nonce}" src="${scriptUri}"></script>
 </body>
