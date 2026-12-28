@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.1
 
 - Web addresses in replies and command output are now clickable. Hover over a
   link to see where it really goes.
