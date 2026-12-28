@@ -1,17 +1,38 @@
 {
 	"name": "locai-vscode",
-	"displayName": "locai",
+	"displayName": "locai: Local Coding Agent",
 	"description": "A coding agent for VS Code that runs on your own local model.",
 	"icon": "media/icon.png",
 	"version": "0.1.0",
-	"publisher": "local",
+	"publisher": "veylas",
+	"preview": true,
 	"license": "MIT",
+	"homepage": "https://thetechy.github.io/locai/",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/TheTechy/locai.git",
+		"directory": "packages/vscode"
+	},
+	"bugs": {
+		"url": "https://github.com/TheTechy/locai/issues"
+	},
 	"engines": {
 		"vscode": "^1.90.0"
 	},
 	"categories": [
 		"AI",
 		"Chat"
+	],
+	"keywords": [
+		"local llm",
+		"agent",
+		"coding agent",
+		"llama.cpp",
+		"ollama",
+		"lm studio",
+		"openai-compatible",
+		"offline",
+		"privacy"
 	],
 	"main": "./dist/extension.js",
 	"activationEvents": [
@@ -207,7 +228,7 @@
 		"test": "tsc -p tsconfig.test.json && node --test dist-test/test/",
 		"bundle": "esbuild src/extension.ts src/grepWorker.ts --bundle --platform=node --target=node20 --format=cjs --external:vscode --outdir=dist --log-level=warning",
 		"vscode:prepublish": "npm --prefix ../core run build && npm run bundle",
-		"package": "vsce package --no-dependencies --allow-missing-repository"
+		"package": "vsce package --no-dependencies"
 	},
 	"devDependencies": {
 		"@types/node": "^20.14.0",

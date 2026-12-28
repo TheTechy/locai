@@ -1,0 +1,12 @@
+# Changelog
+
+## 0.1.0
+
+First release on the VS Code Marketplace.
+
+- Chat with a model on any OpenAI-compatible server.
+- Tools to read, search, edit and organise the files in your project, and to run
+  commands (off by default).
+- Manual, Accept edits and Plan permission modes.
+- Saved chats for each project, with bookmarks and Markdown export.
+- Automatic compacting when the context is nearly full.

@@ -276,10 +276,10 @@ sent there. Commands the user approves can also use the network.
 On macOS, chats are in:
 
 ```
-~/Library/Application Support/Code/User/workspaceStorage/<project id>/local.locai-vscode/chats/
+~/Library/Application Support/Code/User/workspaceStorage/<project id>/veylas.locai-vscode/chats/
 ```
 
-With no folder open, they go in `globalStorage/local.locai-vscode/no-folder/chats/`
+With no folder open, they go in `globalStorage/veylas.locai-vscode/no-folder/chats/`
 instead. Chats are saved outside the project, so they can't be committed by accident.
 They are **not encrypted**, and can include the contents of files the model has read.
 

@@ -33,8 +33,7 @@ to the server you choose.
 
 ## Getting started
 
-You need [Node.js](https://nodejs.org) 20 or later, VS Code 1.90 or later, and a
-model server.
+You need VS Code 1.90 or later and a model server.
 
 ### 1. Start a model server
 
@@ -49,19 +48,16 @@ llama-server -m your-model.gguf --jinja -c 32768
 can keep in mind at once. Agent work fills it quickly, so use as much as your
 computer can manage.
 
-### 2. Build and install locai
+### 2. Install locai
 
-locai isn't on the VS Code Marketplace yet, so build it from this folder:
+Install [**locai: Local Coding Agent**](https://marketplace.visualstudio.com/items?itemName=veylas.locai-vscode)
+from the VS Code Marketplace, or run:
 
 ```
-npm install
-npm run package -w locai-vscode
-code --install-extension packages/vscode/locai-vscode-0.1.0.vsix --force
+code --install-extension veylas.locai-vscode
 ```
 
-Then **reload the VS Code window**. If your terminal can't find `code`, open the
-Command Palette in VS Code and run **Shell Command: Install 'code' command in
-PATH**.
+To build it yourself instead, see [Developing locai](#developing-locai).
 
 ### 3. Connect
 
@@ -208,13 +204,24 @@ page can mislead them.
 
 ## Developing locai
 
-Press **F5** in VS Code to build locai and open a window running it.
+You need [Node.js](https://nodejs.org) 22 or later. Run `npm install`, then press
+**F5** in VS Code to build locai and open a window running it.
 
 ```
 npm run build
 npm run typecheck
 npm test
 ```
+
+To install your own build, then **reload the VS Code window**:
+
+```
+npm run package -w locai-vscode
+code --install-extension packages/vscode/locai-vscode-0.1.0.vsix --force
+```
+
+If your terminal can't find `code`, open the Command Palette in VS Code and run
+**Shell Command: Install 'code' command in PATH**.
 
 The logic that isn't specific to VS Code lives in `packages/core`, so it could
 support other editors later. `packages/vscode` is the extension itself. See

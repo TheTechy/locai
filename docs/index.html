@@ -364,7 +364,6 @@ footer h2 { margin-bottom: 26px; }
 					<li>It’s built and tested on macOS with llama.cpp. Ollama, LM Studio and Windows haven’t been tested yet.</li>
 					<li>An approved command can do anything your account can.</li>
 					<li>It doesn’t complete code as you type or browse the web.</li>
-					<li>It isn’t on the VS Code Marketplace yet, so you build it yourself.</li>
 				</ul>
 			</div>
 		</div>
@@ -383,15 +382,11 @@ footer h2 { margin-bottom: 26px; }
 				</div>
 			</li>
 			<li>
-				<div><h3>Build and install locai</h3><p>You need Node.js 20 and VS Code 1.90, or later.</p></div>
-				<div class="cmd"><pre>git clone https://github.com/TheTechy/locai
-cd locai
-npm install
-npm run package -w locai-vscode
-code --install-extension packages/vscode/locai-vscode-0.1.0.vsix --force</pre><button class="copy" type="button">Copy</button></div>
+				<div><h3>Install locai</h3><p>Get it from the <a href="https://marketplace.visualstudio.com/items?itemName=veylas.locai-vscode">VS Code Marketplace</a>, or run this. You need VS Code 1.90 or later.</p></div>
+				<div class="cmd"><pre>code --install-extension veylas.locai-vscode</pre><button class="copy" type="button">Copy</button></div>
 			</li>
 			<li>
-				<div><h3>Say hello</h3><p>Reload VS Code, open the Command Palette and run <b>locai: Open Chat</b>. Set <b>Endpoint</b> if your server isn’t at the default address.</p></div>
+				<div><h3>Say hello</h3><p>Open the Command Palette and run <b>locai: Open Chat</b>. Set <b>Endpoint</b> if your server isn’t at the default address.</p></div>
 				<div class="cmd"><pre>What does this project do, and where does it start?</pre><button class="copy" type="button">Copy</button></div>
 			</li>
 		</ol>
