@@ -70,8 +70,8 @@ function workspace(files: Record<string, string | Buffer>): string {
 	return root;
 }
 
-// chmod 000 has no effect for root, so permission tests can't run as root.
-const canTestPermissions = process.getuid?.() !== 0;
+// chmod 000 has no effect for root or on Windows, so permission tests can't run there.
+const canTestPermissions = process.platform !== 'win32' && process.getuid?.() !== 0;
 
 test('finds matches across files with workspace-relative paths', async () => {
 	const root = workspace({ 'a.txt': 'foo\nbar', 'src/b.ts': 'x\nfoo here' });

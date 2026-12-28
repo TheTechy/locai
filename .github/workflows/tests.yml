@@ -1,0 +1,26 @@
+name: Tests
+
+on: push
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      # A failure on one system shouldn't hide the result on the other.
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          # The oldest version the README promises.
+          node-version: 22
+      - run: npm ci
+      - run: npm run build
+      - run: npm run typecheck
+      - run: npm test

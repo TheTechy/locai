@@ -225,7 +225,7 @@
 		"build": "tsc -p tsconfig.json",
 		"watch": "tsc -p tsconfig.json --watch",
 		"typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
-		"test": "tsc -p tsconfig.test.json && node --test dist-test/test/",
+		"test": "tsc -p tsconfig.test.json && node --test \"dist-test/test/*.test.js\"",
 		"bundle": "esbuild src/extension.ts src/grepWorker.ts --bundle --platform=node --target=node20 --format=cjs --external:vscode --outdir=dist --log-level=warning",
 		"vscode:prepublish": "npm --prefix ../core run build && npm run bundle",
 		"package": "vsce package --no-dependencies"
