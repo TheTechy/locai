@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.2
 
 - Security: a project's own settings can no longer change the server your chats go
   to, or which tools are on. If you set `locai.endpoint` or `locai.tools` for a
