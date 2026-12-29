@@ -26,6 +26,8 @@
 	const historyBtn = /** @type {HTMLButtonElement} */ (document.getElementById('history-toggle'));
 	const bookmarksBtn = /** @type {HTMLButtonElement} */ (document.getElementById('bookmarks-toggle'));
 	const listEl = /** @type {HTMLElement} */ (document.getElementById('side-list'));
+	const jumpBtn = /** @type {HTMLButtonElement} */ (document.getElementById('jump-to-end'));
+	const jumpLabelEl = /** @type {HTMLElement} */ (document.getElementById('jump-label'));
 	const bookmarkBtn = /** @type {HTMLButtonElement} */ (document.getElementById('bookmark-button'));
 	const slashMenuEl = /** @type {HTMLElement} */ (document.getElementById('slash-menu'));
 
@@ -216,9 +218,39 @@
 		scrollToEnd();
 	}
 
+	/** False once the user scrolls up to read, so new text doesn't pull them away. */
+	let followEnd = true;
+
+	/** Keeps the latest text in view, unless the user has scrolled up. */
 	function scrollToEnd() {
-		messagesEl.scrollTop = messagesEl.scrollHeight;
+		if (followEnd) messagesEl.scrollTop = messagesEl.scrollHeight;
+		showJumpButton();
 	}
+
+	/** For something the user just did, whose result they expect to see. */
+	function jumpToEnd() {
+		followEnd = true;
+		scrollToEnd();
+	}
+
+	/** Offers a way back down, saying so if a card there is waiting for the user. */
+	function showJumpButton() {
+		jumpBtn.hidden = followEnd || messagesEl.hidden;
+		if (jumpBtn.hidden) return;
+		const bottom = messagesEl.getBoundingClientRect().bottom;
+		const waiting = [...messagesEl.querySelectorAll('.tool-call.awaiting')].some(
+			(card) => card.getBoundingClientRect().top > bottom
+		);
+		jumpLabelEl.textContent = waiting ? 'Waiting for you' : '';
+	}
+
+	messagesEl.addEventListener('scroll', () => {
+		if (messagesEl.hidden) return;
+		// A few pixels off still counts: scrolling can stop at a fraction of one.
+		followEnd = messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 10;
+		showJumpButton();
+	});
+	jumpBtn.addEventListener('click', jumpToEnd);
 
 	/**
 	 * Disables approval / ask_user cards still waiting when the stream ends
@@ -337,6 +369,7 @@
 		if (hasSlashCommand()) inputEl.value = '';
 		showSlashActions([]);
 		if (openList) setOpenList(null);
+		jumpToEnd();
 		inputEl.focus();
 		vscode.postMessage({ type: 'action', action: action.id });
 	}
@@ -497,13 +530,18 @@
 	/** Which view is showing in place of the messages. @type {'history' | 'bookmarks' | 'prompt' | null} */
 	let openList = null;
 
+	/** Where the user was reading; the browser forgets it while the messages are hidden. */
+	let hiddenScrollTop = 0;
+
 	/** @param {typeof openList} list */
 	function setOpenList(list) {
+		if (!messagesEl.hidden) hiddenScrollTop = messagesEl.scrollTop;
 		openList = list;
 		// Not the previous list, which would flash up before the new one.
 		listEl.replaceChildren();
 		listEl.hidden = !list;
 		messagesEl.hidden = !!list;
+		showJumpButton();
 		hideBookmarkButton();
 		historyBtn.setAttribute('aria-expanded', String(list === 'history'));
 		bookmarksBtn.setAttribute('aria-expanded', String(list === 'bookmarks'));
@@ -512,6 +550,7 @@
 		} else if (list === 'bookmarks') {
 			vscode.postMessage({ type: 'listBookmarks' });
 		} else if (!list) {
+			messagesEl.scrollTop = hiddenScrollTop;
 			scrollToEnd();
 			inputEl.focus();
 		}
@@ -903,7 +942,7 @@
 				addReplyStats(i, item.stats);
 			}
 		});
-		scrollToEnd();
+		jumpToEnd();
 	}
 
 	/** Divider for the compaction in progress; its text changes when it ends. */
@@ -951,6 +990,7 @@
 		const text = inputEl.value.trim();
 		if ((!text && pendingAttachments.length === 0) || streaming) return;
 		if (openList) setOpenList(null);
+		jumpToEnd();
 		vscode.postMessage({
 			type: 'send',
 			text,
@@ -1022,6 +1062,7 @@
 			const problem = attachmentProblem(file);
 			if (problem) {
 				addMessage('error', `${file.name} was not attached. ${problem}`);
+				jumpToEnd();
 				continue;
 			}
 			pendingAttachments.push({

@@ -553,6 +553,37 @@ body {
 	display: none;
 }
 
+/* Floats over the messages, just above the composer. */
+#jump-to-end {
+	position: absolute;
+	bottom: calc(100% + 10px);
+	left: 50%;
+	transform: translateX(-50%);
+	z-index: 4;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 6px;
+	white-space: nowrap;
+	border-radius: 14px;
+	box-shadow: 0 2px 8px var(--vscode-widget-shadow);
+}
+
+#jump-to-end[hidden],
+#jump-label:empty {
+	display: none;
+}
+
+#jump-to-end svg {
+	width: 14px;
+	height: 14px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 2;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
 /* ---- slash menu ---- */
 
 /* Opens upwards from the composer, over the messages. */

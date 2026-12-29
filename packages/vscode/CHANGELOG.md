@@ -6,6 +6,8 @@
   drag them in or use the + button.
 - Fixed: locai gave up if the server took over 15 seconds to start replying, for
   example while it loaded a model. It now waits up to 10 minutes; Stop still works.
+- Fixed: you can scroll up to read while a reply is being written. A button takes you
+  back to the latest message, and tells you if something there is waiting for you.
 
 ## 0.1.2
 
