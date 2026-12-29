@@ -8,6 +8,8 @@
   example while it loaded a model. It now waits up to 10 minutes; Stop still works.
 - Fixed: you can scroll up to read while a reply is being written. A button takes you
   back to the latest message, and tells you if something there is waiting for you.
+- Fixed: a model's thinking wasn't shown with servers that send it the way Ollama and
+  vLLM do.
 
 ## 0.1.2
 

@@ -146,6 +146,21 @@ test('separates reasoning from content', async () => {
 	]);
 });
 
+test('reads thinking under either name, once if a server sends both', async () => {
+	const { chunks } = await parse([
+		delta({ content: '', reasoning: 'a' }) +
+			delta({ reasoning_content: 'b', reasoning: 'b' }) +
+			delta({ reasoning_content: '', reasoning: 'c' }) +
+			delta({ reasoning_content: null, reasoning: null, content: 'answer' }),
+	]);
+	assert.deepEqual(chunks, [
+		{ done: false, reasoning: 'a' },
+		{ done: false, reasoning: 'b' },
+		{ done: false, reasoning: 'c' },
+		{ done: false, content: 'answer' },
+	]);
+});
+
 test('accepts CRLF event separators', async () => {
 	const { chunks } = await parse(['data: {"choices":[{"delta":{"content":"a"}}]}\r\n\r\ndata: [DONE]\r\n\r\n']);
 	assert.deepEqual(chunks, [{ done: false, content: 'a' }, { done: true }]);

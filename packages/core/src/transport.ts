@@ -10,7 +10,7 @@ export interface TransportChunk {
 	content?: string;
 	/**
 	 * Delta of the model's hidden reasoning/thinking text, when the server
-	 * streams it separately (e.g. `delta.reasoning_content` from reasoning
+	 * streams it separately (`delta.reasoning_content` or `delta.reasoning` from reasoning
 	 * models). Kept apart from `content` so UIs can render it dimmed.
 	 */
 	reasoning?: string;
@@ -328,10 +328,12 @@ function chunkFromCompletion(json: unknown): TransportChunk | null {
 	}
 
 	// Reasoning models (Qwen3-style, DeepSeek-R1, ...) stream their thinking
-	// as `reasoning_content` before any real content arrives. Surface it so
+	// before any real content arrives: as `reasoning_content` (llama.cpp, LM
+	// Studio) or `reasoning` (Ollama, vLLM). Surface it so
 	// the UI can show progress instead of appearing stuck.
-	if (typeof delta.reasoning_content === 'string' && delta.reasoning_content.length > 0) {
-		chunk.reasoning = delta.reasoning_content;
+	const reasoning = delta.reasoning_content || delta.reasoning;
+	if (typeof reasoning === 'string' && reasoning.length > 0) {
+		chunk.reasoning = reasoning;
 	}
 
 	const toolCalls = delta.tool_calls as
