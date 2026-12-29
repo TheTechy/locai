@@ -182,6 +182,8 @@ export interface DoneEvent {
 	/** Full assistant message as streamed. */
 	message: ChatMessage;
 	usage?: Usage;
+	/** The server ran out of tokens before the reply was finished. */
+	cutOff: boolean;
 }
 
 export interface ToolResultEvent {

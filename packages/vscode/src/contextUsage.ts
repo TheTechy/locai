@@ -17,6 +17,13 @@ export function formatContextUsage(used: number | undefined, total: number): str
 	return used ? `${formatTokens(used)} tokens` : '';
 }
 
+/** What to tell the user when the server ran out of tokens. `maxTokens` is their setting, 0 if unset. */
+export function cutOffNotice(maxTokens: number): string {
+	return maxTokens > 0
+		? `This reply was cut short, probably by your locai.maxTokens setting (${maxTokens}). Raise it, or ask the model to continue.`
+		: "This reply was cut short: the context is full, or it reached the server's own limit. Use /compact to free up context, then ask the model to continue.";
+}
+
 /** 950 -> "950"; 32768 -> "32.8K"; 1000000 -> "1M". */
 function formatTokens(n: number): string {
 	if (n >= 1_000_000) return `${oneDecimal(n / 1_000_000)}M`;

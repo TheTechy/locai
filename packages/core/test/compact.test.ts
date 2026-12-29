@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { LocaiClient } from '../src/client';
 import { COMPACT_PROMPT, shouldAutoCompact } from '../src/compact';
 
-type Reply = string | { status: number } | { cutOff: string } | 'hang';
+type Reply = string | { status: number } | { cutOff: string } | { dropped: string } | 'hang';
 
 /** Client whose server gives `replies` in order, recording request bodies. */
 function clientWith(replies: Reply[], maxTokens?: number) {
@@ -12,6 +12,9 @@ function clientWith(replies: Reply[], maxTokens?: number) {
 		requests.push(JSON.parse(String(init?.body)));
 		const reply = replies[requests.length - 1];
 		if (typeof reply === 'object' && 'status' in reply) return new Response('nope', reply);
+		if (typeof reply === 'object' && 'dropped' in reply) {
+			return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: reply.dropped } }] })}\n\n`);
+		}
 		const cutOff = typeof reply === 'object';
 		const text = cutOff ? reply.cutOff : reply === 'hang' ? 'partial' : reply;
 		const choice = { delta: { content: text }, finish_reason: cutOff ? 'length' : null };
@@ -105,6 +108,15 @@ test('an ordinary reply that is cut off is still kept', async () => {
 	await client.send({ text: 'q1' });
 	assert.deepEqual(contents(client.getHistory()), ['q1', 'half an ans']);
 	assert.equal(events[events.length - 1], 'done');
+});
+
+test('a summary the server did not finish does not replace the conversation', async () => {
+	const { client, events } = clientWith(['a1', { dropped: 'half a summ' }]);
+	await client.send({ text: 'q1' });
+
+	assert.equal(await client.compact(), false);
+	assert.deepEqual(contents(client.getHistory()), ['q1', 'a1']);
+	assert.equal(events[events.length - 1], 'error');
 });
 
 test('stopping leaves the conversation as it was, without an error', { timeout: 2000 }, async () => {

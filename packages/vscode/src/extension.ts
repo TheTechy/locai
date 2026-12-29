@@ -30,7 +30,7 @@ import { INSTRUCTIONS_FILE, ProjectInstructionsResult, readProjectInstructions }
 import { PendingRequests } from './pendingRequests';
 import { MODES, needsApproval, parseMode, PermissionMode, planRefusal } from './permissionModes';
 import { formatReplyStats } from './replyStatsText';
-import { contextUsedAfter, formatContextUsage } from './contextUsage';
+import { contextUsedAfter, cutOffNotice, formatContextUsage } from './contextUsage';
 import { createToolExecutor, createToolRegistry, ToolUi } from './tools';
 import { disabledToolMessage, isToolEnabled } from './toolToggles';
 
@@ -719,6 +719,7 @@ function ensureClient(): void {
 			postStatus();
 			const { stats } = e.message;
 			panel?.webview.postMessage({ type: 'streamEnd', stats: stats && formatReplyStats(stats) });
+			if (e.cutOff) postNotice(cutOffNotice(readSettings().maxTokens));
 		}
 	});
 	client.on('settled', (e) => {

@@ -637,3 +637,96 @@ test('identical calls sent together do not count as ignoring the refusal', { tim
 	assert.equal(runs, 1);
 	assert.equal(bodies[1].tool_choice, undefined, 'the model may still use tools');
 });
+
+// ---- replies the server didn't finish ---------------------------------------
+
+/** Sends one message to a server replying with `bodies` in turn; tools always succeed. */
+async function sendTo(bodies: Array<string | ReadableStream<Uint8Array>>) {
+	let requests = 0;
+	const fakeFetch = (async () => new Response(bodies[requests++], { status: 200 })) as typeof fetch;
+	const client = new LocaiClient({ endpoint: 'http://localhost:8080', model: 'm', fetch: fakeFetch });
+	const ran: string[] = [];
+	client.setToolExecutor(async (call) => {
+		ran.push(call.name);
+		return { callId: call.id, name: call.name, content: 'ok', isError: false };
+	});
+	const errors: string[] = [];
+	const done: Array<boolean | undefined> = [];
+	client.on('*', (e) => {
+		if (e.type === 'error') errors.push(e.error.message);
+		if (e.type === 'done') done.push(e.cutOff);
+	});
+	await client.send({ text: 'question' });
+	return { client, ran, errors, done };
+}
+
+const finishedWith = (reason: string) =>
+	'data: ' + JSON.stringify({ choices: [{ delta: {}, finish_reason: reason }] }) + '\n\n';
+
+test('an error the server reports mid-reply is shown, not taken for the end', async () => {
+	for (const error of [{ code: 500, message: 'out of memory' }, 'out of memory']) {
+		const { client, errors, done } = await sendTo([
+			sseEvent({ content: 'Partial ans' }) + `data: ${JSON.stringify({ error })}\n\ndata: [DONE]\n\n`,
+		]);
+
+		assert.equal(errors.length, 1);
+		assert.match(errors[0], /out of memory/);
+		assert.deepEqual(done, []);
+		assert.deepEqual(shape(client), []);
+	}
+});
+
+test('an empty error field is not an error', async () => {
+	const { errors, done } = await sendTo([
+		'data: ' + JSON.stringify({ choices: [{ delta: { content: 'hi' } }], error: null }) + '\n\ndata: [DONE]\n\n',
+	]);
+	assert.deepEqual(errors, []);
+	assert.equal(done.length, 1);
+});
+
+test('a reply that stops without being finished is an error, and its tool calls are not run', async () => {
+	for (const body of [sseEvent({ content: 'Partial ans' }), TWO_TOOL_CALLS_SSE.replace('data: [DONE]\n\n', ''), '']) {
+		const { ran, errors, done } = await sendTo([body]);
+
+		assert.equal(errors.length, 1);
+		assert.match(errors[0], /before finishing its reply/);
+		assert.deepEqual(done, []);
+		assert.deepEqual(ran, []);
+	}
+});
+
+test('a connection lost mid-reply says so, with the reason', async () => {
+	let sent = false;
+	const body = new ReadableStream<Uint8Array>({
+		pull(controller) {
+			if (sent) return controller.error(new Error('read ECONNRESET'));
+			sent = true;
+			controller.enqueue(new TextEncoder().encode(sseEvent({ content: 'Partial ans' })));
+		},
+	});
+
+	const { errors, done } = await sendTo([body]);
+
+	assert.equal(errors.length, 1);
+	assert.match(errors[0], /connection to the server was lost.*ECONNRESET/);
+	assert.deepEqual(done, []);
+});
+
+test('a finish reason ends a reply, for servers that do not send [DONE]', async () => {
+	const { client, errors, done } = await sendTo([sseEvent({ content: 'Answer' }) + finishedWith('stop')]);
+	assert.deepEqual(errors, []);
+	assert.deepEqual(done, [false]);
+	assert.deepEqual(shape(client), ['user: question', 'assistant: Answer']);
+});
+
+test('tool calls from a reply that ran out of tokens are not run', async () => {
+	// Their arguments may be incomplete: half a file, or half a command.
+	const { client, ran, errors, done } = await sendTo([
+		sseEvent({ content: 'Writing it' }) +
+			TWO_TOOL_CALLS_SSE.replace('data: [DONE]\n\n', finishedWith('length') + 'data: [DONE]\n\n'),
+	]);
+	assert.deepEqual(ran, []);
+	assert.deepEqual(errors, []);
+	assert.deepEqual(done, [true]);
+	assert.deepEqual(shape(client), ['user: question', 'assistant: Writing it']);
+});

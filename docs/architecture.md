@@ -83,6 +83,8 @@ if you change it:
   answer.
 - **History is always left valid.** Every tool call gets a result, even if it is
   "Not run", and a message that never got a reply is removed.
+- **Unfinished tool calls never run.** If a reply is cut short, its tool calls may have
+  incomplete arguments, such as half a file.
 - **One thing changes history at a time.** Sending, compacting and switching chats
   queue behind each other, so a cancelled reply can't end up in the next chat.
 
@@ -96,8 +98,8 @@ Core reports progress through events, which the adapter turns into panel message
 | `reasoning` | Some of the model's thinking, if the server sends it separately |
 | `toolCall` | A tool call, as it streams in |
 | `toolResult` | A tool has finished or been refused |
-| `done` | The reply ended, or was cancelled |
-| `error` | The request failed |
+| `done` | The reply ended, was cancelled, or ran out of tokens (`cutOff`) |
+| `error` | The request failed, or the server stopped before finishing its reply |
 | `settled` | History is complete, so this is when to save |
 
 `settled` follows `done` or `error` after every message. After compacting, it is only

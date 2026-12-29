@@ -23,8 +23,8 @@ export interface TransportChunk {
 	usage?: Usage;
 	/** Milliseconds the server spent writing the reply, if it says (llama.cpp does). */
 	writingMs?: number;
-	/** The server stopped here because it ran out of tokens, not because the reply was finished. */
-	cutOff?: boolean;
+	/** Why the server ended the reply, on its last chunk. 'length' = it ran out of tokens. */
+	finishReason?: string;
 	done: boolean;
 }
 
@@ -225,7 +225,7 @@ async function* parseSSE(
 
 	try {
 		while (true) {
-			const { done, value } = await reader.read();
+			const { done, value } = await readBody(reader);
 			if (done) break;
 			buffer += decoder.decode(value, { stream: true });
 
@@ -238,8 +238,22 @@ async function* parseSSE(
 				if (chunk) yield chunk;
 			}
 		}
+		// Some servers leave out the blank line after the last event.
+		const last = parseEvent(buffer);
+		if (last) yield last;
 	} finally {
 		reader.releaseLock();
+	}
+}
+
+async function readBody(reader: ReadableStreamDefaultReader<Uint8Array>) {
+	try {
+		return await reader.read();
+	} catch (err) {
+		throw new Error(
+			`The connection to the server was lost before it finished its reply: ${describeNetworkError(err)}`,
+			{ cause: err }
+		);
 	}
 }
 
@@ -278,9 +292,18 @@ function parseEvent(rawEvent: string): TransportChunk | null {
 	return chunkFromCompletion(json);
 }
 
+function describeServerError(error: unknown): string {
+	const message = typeof error === 'object' ? (error as { message?: unknown }).message : error;
+	return (typeof message === 'string' && message ? message : JSON.stringify(error)).slice(0, 500);
+}
+
 function chunkFromCompletion(json: unknown): TransportChunk | null {
 	if (typeof json !== 'object' || json === null) return null;
 	const obj = json as Record<string, unknown>;
+	// The response already started with 200, so this is how a server says it failed.
+	if (obj.error) {
+		throw new Error(`The server reported an error instead of finishing its reply: ${describeServerError(obj.error)}`);
+	}
 	const choices = obj.choices as
 		| Array<Record<string, unknown>>
 		| undefined;
@@ -314,7 +337,8 @@ function chunkFromCompletion(json: unknown): TransportChunk | null {
 		});
 	}
 
-	if (choices?.[0]?.finish_reason === 'length') chunk.cutOff = true;
+	const finishReason = choices?.[0]?.finish_reason;
+	if (typeof finishReason === 'string') chunk.finishReason = finishReason;
 
 	const usage = obj.usage as Record<string, unknown> | undefined;
 	if (usage) {

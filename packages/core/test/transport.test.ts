@@ -164,6 +164,11 @@ test('reassembles a multi-byte character split across reads', async () => {
 	assert.deepEqual(chunks, [{ done: false, content: 'price: €5' }]);
 });
 
+test('reads a last event that has no blank line after it', async () => {
+	const { chunks } = await parse([delta({ content: 'a' }) + 'data: [DONE]\n']);
+	assert.deepEqual(chunks, [{ done: false, content: 'a' }, { done: true }]);
+});
+
 test('joins multi-line data fields', async () => {
 	const { chunks } = await parse(['data: {"choices":[{"delta":\ndata: {"content":"x"}}]}\n\n']);
 	assert.deepEqual(chunks, [{ done: false, content: 'x' }]);

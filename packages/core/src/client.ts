@@ -287,7 +287,7 @@ export class LocaiClient {
 				}
 
 				if (toolCalls.length === 0 || !this.toolExecutor) {
-					this.finish(message);
+					this.finish(message, stopReason === 'cutOff');
 					break;
 				}
 
@@ -388,17 +388,17 @@ export class LocaiClient {
 		this.history.push(message);
 
 		if (stopReason === 'aborted' || toolCalls.length === 0) {
-			this.finish(message);
+			this.finish(message, stopReason === 'cutOff');
 		} else {
 			this.emit({ type: 'error', error: new Error(failure) });
 		}
 	}
 
 	/** Reports the end of a reply, with what it took. */
-	private finish(message: ChatMessage): void {
+	private finish(message: ChatMessage, cutOff = false): void {
 		const stats = replyStats(this.requestStats);
 		if (stats) message.stats = stats;
-		this.emit({ type: 'done', message, usage: this.lastUsage });
+		this.emit({ type: 'done', message, usage: this.lastUsage, cutOff });
 	}
 
 	private async runCompact(controller: AbortController): Promise<boolean> {
@@ -516,6 +516,7 @@ export class LocaiClient {
 
 		const accumulator = new ToolCallAccumulator();
 		let assistantText = '';
+		let ended = false;
 		let cutOff = false;
 		let hasThinking = false;
 		let tokens: number | undefined;
@@ -558,12 +559,19 @@ export class LocaiClient {
 					tokens = chunk.usage.completionTokens;
 				}
 				writingMs = chunk.writingMs ?? writingMs;
-				if (chunk.cutOff) cutOff = true;
-				if (chunk.done) break;
+				if (chunk.finishReason) ended = true;
+				if (chunk.finishReason === 'length') cutOff = true;
+				if (chunk.done) {
+					ended = true;
+					break;
+				}
 			}
 		} catch (err) {
 			// A cancel surfaces as a failed read; keep what streamed so far.
 			if (!controller.signal.aborted) throw err;
+		}
+		if (!ended && !controller.signal.aborted) {
+			throw new Error('The server closed the connection before finishing its reply. Check that it is still running, then try again.');
 		}
 
 		// 0 when the reply came in one piece, which says nothing about speed.
@@ -574,8 +582,8 @@ export class LocaiClient {
 		const aborted = controller.signal.aborted;
 		return {
 			assistantText,
-			// Calls cut off mid-stream have partial arguments and won't be run.
-			toolCalls: aborted ? [] : accumulator.getCalls(),
+			// Calls cut off mid-stream may have partial arguments, so none are run.
+			toolCalls: aborted || cutOff ? [] : accumulator.getCalls(),
 			stopReason: aborted ? 'aborted' : cutOff ? 'cutOff' : 'completed',
 		};
 	}

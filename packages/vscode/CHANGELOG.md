@@ -13,6 +13,9 @@
 - Fixed: one search could fill the model's whole context, for example by matching a
   minified file. Long lines are now cut to the part around the match, and results
   stop at 20,000 characters.
+- Fixed: a reply interrupted by a server error, a lost connection or a token limit
+  looked finished. locai now says what happened, and doesn't run tool calls from an
+  unfinished reply.
 
 ## 0.1.1
 

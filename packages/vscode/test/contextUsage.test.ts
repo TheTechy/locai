@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { contextUsedAfter, formatContextUsage } from '../src/contextUsage';
+import { contextUsedAfter, cutOffNotice, formatContextUsage } from '../src/contextUsage';
 
 test('shows used and total tokens', () => {
 	assert.equal(formatContextUsage(4100, 32768), '4.1K / 32.8K');
@@ -28,4 +28,10 @@ test('a reply without usage keeps the last figure, but never claims zero', () =>
 	assert.equal(contextUsedAfter(undefined, 1200), 1200);
 	assert.equal(contextUsedAfter({}, 1200), 1200);
 	assert.equal(contextUsedAfter(undefined, 0), undefined);
+});
+
+test('a reply that was cut short says why, and what to do', () => {
+	assert.match(cutOffNotice(500), /cut short.*locai\.maxTokens.*500/);
+	assert.match(cutOffNotice(0), /cut short.*context.*\/compact/);
+	assert.doesNotMatch(cutOffNotice(0), /maxTokens/);
 });
