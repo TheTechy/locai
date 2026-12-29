@@ -83,6 +83,9 @@ if you change it:
   answer.
 - **History is always left valid.** Every tool call gets a result, even if it is
   "Not run", and a message that never got a reply is removed.
+- **Unreadable tool calls are asked for again.** Small models sometimes write a call the
+  server can't make sense of. If it says so, as Ollama does, core sends the request
+  again, up to twice, before giving up.
 - **Unfinished tool calls never run.** If a reply is cut short, its tool calls may have
   incomplete arguments, such as half a file.
 - **Images are kept beside the text** and sent with every request until the chat is
@@ -262,13 +265,14 @@ on Node's `http` and `https`, because the extension host's version could hang on
 networks and ignore cancelling. It gives up after 15 seconds if it can't connect, but
 waits up to 10 minutes for a reply to start, as some servers load the model first.
 
-locai uses three addresses, all on the configured server:
+locai uses four addresses, all on the configured server:
 
 | Address | Used for |
 |---|---|
 | `/v1/chat/completions` | Chatting and compacting |
-| `/v1/models` | The connection test |
-| `/props` | Finding the context size and whether the model can see images, before each message (llama.cpp only; others can set `locai.contextWindow`) |
+| `/v1/models` | The connection test, and offering a choice of models |
+| `/props` | Finding the context size and whether the model can see images, before each message (llama.cpp) |
+| `/api/ps` | Finding the context size if `/props` doesn't say (Ollama). With other servers, set `locai.contextWindow` |
 
 If the server is on another computer, the conversation and any file contents in it are
 sent there. Commands the user approves can also use the network.

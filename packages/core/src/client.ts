@@ -12,7 +12,7 @@ import { COMPACT_PROMPT } from './compact';
 import { replyStats, RequestStats } from './replyStats';
 import type { ConversationState } from './conversation';
 import { buildSystemPrompt } from './systemPrompt';
-import { streamChatCompletion } from './transport';
+import { streamChatCompletion, UnreadableToolCallError } from './transport';
 import type { ToolExecutor, ToolRegistry } from './tools';
 import {
 	ChatMessage,
@@ -42,6 +42,9 @@ const REPEATED_CALL_RESULT =
  * Small models can ignore REPEATED_CALL_RESULT, so telling them isn't enough.
  */
 const MAX_REPEATED_ROUNDS = 2;
+
+/** Requests for one reply before giving up on a model whose tool calls the server can't read. */
+const MAX_UNREADABLE_CALLS = 3;
 
 /** Result given to the last of those calls, when tools are switched off. */
 const REPEATED_CALLS_REASON =
@@ -277,7 +280,7 @@ export class LocaiClient {
 			// the results to history, and stream again — up to maxIterations.
 			for (let iteration = 0; ; iteration++) {
 				const { assistantText, toolCalls, stopReason } =
-					await this.streamTurn(controller, { continuesReply: replyHasText });
+					await this.streamReadableTurn(controller, replyHasText);
 				replyHasText ||= assistantText.trim() !== '';
 
 				const message: ChatMessage = { role: 'assistant', content: assistantText };
@@ -370,6 +373,26 @@ export class LocaiClient {
 				this.abortController = null;
 			}
 			this.emit({ type: 'settled', compacted: false });
+		}
+	}
+
+	/**
+	 * Streams one turn, asking again if the server couldn't read the model's
+	 * tool call. Small models slip up now and then, and rarely twice running.
+	 */
+	private async streamReadableTurn(controller: AbortController, continuesReply: boolean) {
+		for (let attempt = 1; ; attempt++) {
+			try {
+				// Text from a failed attempt stays on screen, so start a new paragraph.
+				return await this.streamTurn(controller, { continuesReply: continuesReply || attempt > 1 });
+			} catch (err) {
+				if (!(err instanceof UnreadableToolCallError)) throw err;
+				if (attempt >= MAX_UNREADABLE_CALLS) {
+					throw new Error(
+						`The model wrote a tool call the server couldn't read, ${attempt} times in a row. Try again, or put it another way. The server said: ${err.message}`
+					);
+				}
+			}
 		}
 	}
 
@@ -573,6 +596,8 @@ export class LocaiClient {
 		} catch (err) {
 			// A cancel surfaces as a failed read; keep what streamed so far.
 			if (!controller.signal.aborted) throw err;
+		} finally {
+			this.replyHasThinking ||= hasThinking;
 		}
 		if (!ended && !controller.signal.aborted) {
 			throw new Error('The server closed the connection before finishing its reply. Check that it is still running, then try again.');
@@ -580,7 +605,6 @@ export class LocaiClient {
 
 		// 0 when the reply came in one piece, which says nothing about speed.
 		writingMs ??= (lastOutput ?? 0) - (firstOutput ?? 0) || undefined;
-		this.replyHasThinking ||= hasThinking;
 		this.requestStats.push({ tokens, totalMs: Date.now() - started, writingMs });
 
 		const aborted = controller.signal.aborted;

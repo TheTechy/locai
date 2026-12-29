@@ -657,7 +657,7 @@ async function sendTo(bodies: Array<string | ReadableStream<Uint8Array>>) {
 		if (e.type === 'done') done.push(e.cutOff);
 	});
 	await client.send({ text: 'question' });
-	return { client, ran, errors, done };
+	return { client, ran, errors, done, requests };
 }
 
 const finishedWith = (reason: string) =>
@@ -674,6 +674,37 @@ test('an error the server reports mid-reply is shown, not taken for the end', as
 		assert.deepEqual(done, []);
 		assert.deepEqual(shape(client), []);
 	}
+});
+
+/** How Ollama reports a tool call from the model that it couldn't read. */
+const UNREADABLE_CALL_SSE = `data: ${JSON.stringify({
+	error: {
+		message:
+			'invalid arguments in call to tool "edit_file": invalid character \'o\' in literal false (expecting \'a\')\nrepair failed to produce valid JSON arguments',
+	},
+})}\n\n`;
+
+test("a tool call the server couldn't read is asked for again, and the task goes on", async () => {
+	const { client, ran, errors, done } = await sendTo([
+		TWO_TOOL_CALLS_SSE,
+		sseEvent({ reasoning: 'Fixing it.' }) + UNREADABLE_CALL_SSE,
+		UNREADABLE_CALL_SSE,
+		sseEvent({ content: 'Fixed.' }) + 'data: [DONE]\n\n',
+	]);
+
+	assert.deepEqual(errors, []);
+	assert.equal(done.length, 1);
+	assert.equal(ran.length, 2, 'tools that already ran are not run again');
+	assert.deepEqual(shape(client).map((m) => String(m).split(/[ :(]/)[0]), ['user', 'assistant', 'tool', 'tool', 'assistant']);
+});
+
+test('a model that keeps writing unreadable tool calls is given up on, with the reason', async () => {
+	const { errors, done, requests } = await sendTo(Array(10).fill(UNREADABLE_CALL_SSE));
+
+	assert.equal(requests, 3);
+	assert.equal(errors.length, 1);
+	assert.match(errors[0], /3 times in a row.*invalid arguments in call to tool "edit_file"/s);
+	assert.deepEqual(done, []);
 });
 
 test('an empty error field is not an error', async () => {

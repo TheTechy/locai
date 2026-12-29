@@ -304,6 +304,9 @@ function parseEvent(rawEvent: string): TransportChunk | null {
 	return chunkFromCompletion(json);
 }
 
+/** The server couldn't make sense of a tool call the model wrote. */
+export class UnreadableToolCallError extends Error {}
+
 function describeServerError(error: unknown): string {
 	const message = typeof error === 'object' ? (error as { message?: unknown }).message : error;
 	return (typeof message === 'string' && message ? message : JSON.stringify(error)).slice(0, 500);
@@ -314,7 +317,10 @@ function chunkFromCompletion(json: unknown): TransportChunk | null {
 	const obj = json as Record<string, unknown>;
 	// The response already started with 200, so this is how a server says it failed.
 	if (obj.error) {
-		throw new Error(`The server reported an error instead of finishing its reply: ${describeServerError(obj.error)}`);
+		const reason = describeServerError(obj.error);
+		// Ollama's wording. There is no error code to go by.
+		if (reason.startsWith('invalid arguments in call to tool')) throw new UnreadableToolCallError(reason);
+		throw new Error(`The server reported an error instead of finishing its reply: ${reason}`);
 	}
 	const choices = obj.choices as
 		| Array<Record<string, unknown>>
