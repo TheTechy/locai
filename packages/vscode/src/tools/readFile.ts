@@ -2,7 +2,8 @@ import * as fs from 'fs';
 import { READ_FILE_MAX_BYTES, ToolCall, ToolResult } from '@locai/core';
 import { isProbablyBinary } from '../fileFilters';
 import { readLines } from '../readLines';
-import { describeError, fail, ok, parseArgs, resolveWorkspacePath } from './common';
+import { findUnsaved } from '../unsavedChanges';
+import { describeError, fail, ok, parseArgs, resolveWorkspacePath, unsavedFiles } from './common';
 
 export async function executeReadFile(call: ToolCall): Promise<ToolResult> {
 	const args = parseArgs<{ path?: string; start_line?: unknown; end_line?: unknown }>(call);
@@ -12,15 +13,18 @@ export async function executeReadFile(call: ToolCall): Promise<ToolResult> {
 	if (error) return error;
 
 	try {
+		// What the user sees in the editor, rather than an older version on disk.
+		const unsaved = findUnsaved(unsavedFiles(), target!)?.text;
 		const stat = await fs.promises.stat(target!);
 		if (!stat.isFile()) {
 			return fail(call, `Not a file: ${args.path}`);
 		}
-		if (stat.size > READ_FILE_MAX_BYTES) {
-			return fail(call, `File too large to read (${stat.size} bytes, limit ${READ_FILE_MAX_BYTES}). Tell the user it is too large.`);
+		const size = unsaved === undefined ? stat.size : Buffer.byteLength(unsaved, 'utf8');
+		if (size > READ_FILE_MAX_BYTES) {
+			return fail(call, `File too large to read (${size} bytes, limit ${READ_FILE_MAX_BYTES}). Tell the user it is too large.`);
 		}
 
-		const buffer = await fs.promises.readFile(target!);
+		const buffer = unsaved === undefined ? await fs.promises.readFile(target!) : Buffer.from(unsaved, 'utf8');
 		if (isProbablyBinary(buffer)) {
 			return fail(call, `${args.path} appears to be a binary file; refusing to return its contents.`);
 		}

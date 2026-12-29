@@ -9,6 +9,8 @@
   and lets you choose from the server's models.
 - Fixed: with Ollama, one badly written tool call ended the whole task. locai now asks
   the model again, up to twice, before giving up.
+- Fixed: locai ignored changes you hadn't saved. The model now reads and searches what
+  you see in the editor, and can't edit, move or delete a file until you've saved it.
 
 ## 0.2.0
 

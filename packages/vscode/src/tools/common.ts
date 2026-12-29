@@ -6,6 +6,7 @@
 import * as vscode from 'vscode';
 import { ToolCall, ToolResult } from '@locai/core';
 import type { CommandResult } from '../commandRunner';
+import { UnsavedFile, unsavedReason } from '../unsavedChanges';
 import { resolveInsideRoot } from '../workspacePaths';
 
 /** Something a tool wants to do that is the user's decision. */
@@ -94,4 +95,26 @@ export function resolveWorkspacePath(
 		return { error: fail(call, `Refusing to access outside the workspace: ${rawPath}`) };
 	}
 	return { target };
+}
+
+/** The files with unsaved changes in the editor. */
+export function unsavedFiles(): UnsavedFile[] {
+	return [
+		...vscode.workspace.textDocuments
+			.filter((doc) => doc.isDirty && doc.uri.scheme === 'file')
+			.map((doc) => ({ path: doc.uri.fsPath, text: doc.getText() })),
+		...vscode.workspace.notebookDocuments
+			.filter((doc) => doc.isDirty && doc.uri.scheme === 'file')
+			.map((doc) => ({ path: doc.uri.fsPath })),
+	];
+}
+
+/**
+ * An error result if the user has unsaved changes in `target`, or inside it if
+ * it's a folder. Check before asking for approval, and again just before
+ * changing anything, as the user can type while a card is open.
+ */
+export function refuseIfUnsaved(call: ToolCall, target: string): ToolResult | null {
+	const reason = unsavedReason(unsavedFiles(), target);
+	return reason === null ? null : fail(call, reason);
 }

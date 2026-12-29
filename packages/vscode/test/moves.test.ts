@@ -128,3 +128,23 @@ test('reports a source removed during review', async () => {
 	assert.match(outcome.message, /while you were reviewing/);
 	assert.ok(!fs.existsSync(destination));
 });
+
+test('a source that must stay put is refused without asking', async () => {
+	const { source, destination, labels } = setup();
+
+	const outcome = await moveWithApproval(source, destination, labels, neverAsked, () => 'unsaved changes');
+
+	assert.deepEqual(outcome, { ok: false, message: 'unsaved changes' });
+	assert.ok(fs.existsSync(source));
+});
+
+test('so is one that must stay put by the time the user approves', async () => {
+	const { source, destination, labels } = setup();
+	let typed = false;
+	const approve = async () => (typed = true);
+
+	const outcome = await moveWithApproval(source, destination, labels, approve, () => (typed ? 'unsaved changes' : null));
+
+	assert.deepEqual(outcome, { ok: false, message: 'unsaved changes' });
+	assert.ok(fs.existsSync(source));
+});

@@ -1,6 +1,7 @@
 import { ToolCall, ToolResult } from '@locai/core';
 import { moveWithApproval } from '../moves';
-import { ToolUi, fail, ok, parseArgs, resolveWorkspacePath } from './common';
+import { unsavedReason } from '../unsavedChanges';
+import { ToolUi, fail, ok, parseArgs, resolveWorkspacePath, unsavedFiles } from './common';
 
 /**
  * Moves or renames a file or directory within the workspace. If the
@@ -36,7 +37,8 @@ export async function executeMovePath(call: ToolCall, ui: ToolUi): Promise<ToolR
 				label: `${args.source} → ${args.destination}`,
 				paths: [sourceTarget!, destTarget!],
 				preview,
-			})
+			}),
+		() => unsavedReason(unsavedFiles(), sourceTarget!)
 	);
 	return outcome.ok ? ok(call, outcome.message) : fail(call, outcome.message);
 }

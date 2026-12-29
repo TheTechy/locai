@@ -199,6 +199,9 @@ page can mislead them.
   see inside scripts. No warning doesn't mean a command is safe.
 - **Commit before you let it work.** Edits are written straight to disk and locai
   has no undo. Its delete tool uses the Trash, but `rm` in a command doesn't.
+- **Save your own changes first.** The model can read unsaved changes, but its file
+  tools won't touch that file until you save it. Commands, such as your tests, only
+  see what's saved.
 - **File tools stay inside your project.** They refuse paths outside it.
 - **Saved chats aren't encrypted.** They're kept in VS Code's storage on your
   computer and can include the contents of files the model has read.

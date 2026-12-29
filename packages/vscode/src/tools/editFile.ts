@@ -3,7 +3,7 @@ import { EDIT_FILE_MAX_DIFF_LINES, ToolCall, ToolResult } from '@locai/core';
 import { buildUnifiedDiff } from '../diff';
 import { replaceOnce } from '../edits';
 import { uneditableReason } from '../fileFilters';
-import { ToolUi, describeError, fail, ok, parseArgs, resolveWorkspacePath } from './common';
+import { ToolUi, describeError, fail, ok, parseArgs, refuseIfUnsaved, resolveWorkspacePath } from './common';
 
 /**
  * Edits a file by replacing a unique occurrence of old_string. The safety
@@ -31,6 +31,8 @@ export async function executeEditFile(call: ToolCall, ui: ToolUi): Promise<ToolR
 
 	const { target, error } = resolveWorkspacePath(call, args.path);
 	if (error) return error;
+	const unsaved = refuseIfUnsaved(call, target!);
+	if (unsaved) return unsaved;
 
 	let original: string;
 	try {
@@ -83,6 +85,8 @@ export async function executeEditFile(call: ToolCall, ui: ToolUi): Promise<ToolR
 		if (current !== original) {
 			return fail(call, `${args.path} was modified while you were reviewing the diff; the edit was not applied. Re-read the file and retry.`);
 		}
+		const typedSince = refuseIfUnsaved(call, target!);
+		if (typedSince) return typedSince;
 		await fs.promises.writeFile(target!, updated, 'utf8');
 		return ok(call, `Edited ${args.path}.`);
 	} catch (err) {

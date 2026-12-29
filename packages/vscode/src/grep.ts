@@ -7,6 +7,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { Worker } from 'worker_threads';
 import { isNoisyEntry, isProbablyBinary } from './fileFilters';
+import { findUnsaved, UnsavedFile } from './unsavedChanges';
 import { resolveInsideRoot } from './workspacePaths';
 
 /**
@@ -81,13 +82,15 @@ function excerpt(line: string, regex: RegExp, maxChars: number): string {
  * neither a file nor a folder. A folder or file that can't be read is
  * skipped and counted, so one bad entry doesn't fail the whole search.
  * Symlinks to folders are not followed, and symlinked files that point
- * outside `root` are not read.
+ * outside `root` are not read. Files in `unsaved` are searched as the editor
+ * shows them.
  */
 export async function searchFiles(
 	root: string,
 	target: string,
 	regex: RegExp,
-	limits: SearchLimits
+	limits: SearchLimits,
+	unsaved: UnsavedFile[] = []
 ): Promise<SearchResult> {
 	const result: SearchResult = {
 		matches: [],
@@ -136,11 +139,12 @@ export async function searchFiles(
 			// skipped; a link to a file is searched.
 			const fileStat = await fs.promises.stat(file);
 			if (!fileStat.isFile()) continue;
-			if (fileStat.size > limits.maxFileBytes) {
+			const text = findUnsaved(unsaved, file)?.text;
+			if ((text === undefined ? fileStat.size : Buffer.byteLength(text, 'utf8')) > limits.maxFileBytes) {
 				result.skippedLarge++;
 				continue;
 			}
-			buffer = await fs.promises.readFile(file);
+			buffer = text === undefined ? await fs.promises.readFile(file) : Buffer.from(text, 'utf8');
 		} catch {
 			result.skippedUnreadable++;
 			continue;
@@ -181,11 +185,12 @@ export function searchInWorker(
 	target: string,
 	pattern: string,
 	limits: SearchLimits,
-	timeoutMs: number
+	timeoutMs: number,
+	unsaved: UnsavedFile[] = []
 ): Promise<SearchResult> {
 	return new Promise((resolve, reject) => {
 		const worker = new Worker(path.join(__dirname, 'grepWorker.js'), {
-			workerData: { root, target, pattern, limits },
+			workerData: { root, target, pattern, limits, unsaved },
 		});
 		const timer = setTimeout(() => {
 			void worker.terminate();

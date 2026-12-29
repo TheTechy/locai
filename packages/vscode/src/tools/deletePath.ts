@@ -3,7 +3,7 @@ import * as vscode from 'vscode';
 import { DELETE_PATH_MAX_PREVIEW_BYTES, EDIT_FILE_MAX_DIFF_LINES, ToolCall, ToolResult } from '@locai/core';
 import { buildDeletionDiff } from '../diff';
 import { isProbablyBinary } from '../fileFilters';
-import { ToolUi, describeError, fail, ok, parseArgs, resolveWorkspacePath } from './common';
+import { ToolUi, describeError, fail, ok, parseArgs, refuseIfUnsaved, resolveWorkspacePath } from './common';
 
 /**
  * Deletes a file in the workspace by moving it to the system trash.
@@ -22,6 +22,8 @@ export async function executeDeletePath(call: ToolCall, ui: ToolUi): Promise<Too
 
 	const { target, error } = resolveWorkspacePath(call, args.path);
 	if (error) return error;
+	const unsaved = refuseIfUnsaved(call, target!);
+	if (unsaved) return unsaved;
 
 	let stat: fs.Stats;
 	let original = '';
@@ -78,6 +80,8 @@ export async function executeDeletePath(call: ToolCall, ui: ToolUi): Promise<Too
 			return fail(call, `${args.path} was modified while you were reviewing the diff; the deletion was not applied. Re-read the file and retry.`);
 		}
 
+		const typedSince = refuseIfUnsaved(call, target!);
+		if (typedSince) return typedSince;
 		await vscode.workspace.fs.delete(vscode.Uri.file(target!), {
 			recursive: false,
 			useTrash: true,

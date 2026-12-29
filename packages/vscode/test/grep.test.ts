@@ -267,3 +267,12 @@ test('searchInWorker reports search errors', { timeout: 5000 }, async () => {
 
 	await assert.rejects(searchInWorker(root, path.join(root, 'missing'), 'foo', LIMITS, 5000), /ENOENT/);
 });
+
+test('searches what the editor shows for a file with unsaved changes', async () => {
+	const root = workspace({ 'a.txt': 'old foo', 'b.txt': 'foo' });
+	const unsaved = [{ path: path.join(root, 'a.txt'), text: 'typed\nnew foo' }, { path: path.join(root, 'b.txt') }];
+
+	const result = await searchInWorker(root, root, 'foo', LIMITS, 5000, unsaved);
+
+	assert.deepEqual(result.matches.sort(), ['a.txt:2: new foo', 'b.txt:1: foo']);
+});

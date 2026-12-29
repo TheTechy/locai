@@ -4,7 +4,7 @@ import { buildUnifiedDiff } from '../diff';
 import { matchLineEndings } from '../edits';
 import { uneditableReason } from '../fileFilters';
 import { writeFileIfUnchanged } from '../fileWrites';
-import { ToolUi, describeError, fail, ok, parseArgs, resolveWorkspacePath } from './common';
+import { ToolUi, describeError, fail, ok, parseArgs, refuseIfUnsaved, resolveWorkspacePath } from './common';
 
 /**
  * Writes full content to a file, creating or overwriting it. Shows a diff
@@ -31,6 +31,8 @@ export async function executeWriteFile(call: ToolCall, ui: ToolUi): Promise<Tool
 
 	const { target, error } = resolveWorkspacePath(call, args.path);
 	if (error) return error;
+	const unsaved = refuseIfUnsaved(call, target!);
+	if (unsaved) return unsaved;
 
 	// Read existing content if the file exists, so we can diff and
 	// re-verify before writing. null means the file does not exist yet
@@ -79,6 +81,8 @@ export async function executeWriteFile(call: ToolCall, ui: ToolUi): Promise<Tool
 	// Re-verify before writing: the file may have changed while the user
 	// was reviewing the diff. Refuse rather than clobber.
 	try {
+		const typedSince = refuseIfUnsaved(call, target!);
+		if (typedSince) return typedSince;
 		const outcome = await writeFileIfUnchanged(target!, original, content);
 		if (outcome === 'changed') {
 			return fail(call, `${args.path} was modified while you were reviewing the diff; the write was not applied. Re-read the file and retry.`);

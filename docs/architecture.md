@@ -215,7 +215,7 @@ flowchart TD
     call(["The model calls a tool"]) --> allowed["<b>1.</b> Is it turned on, and allowed in this mode?"]
     allowed -->|Yes| valid["<b>2.</b> Is the request valid, with any path inside the project?"]
     valid -->|Yes| approved["<b>3.</b> If it needs approval, did the user or the mode give it?"]
-    approved -->|Yes| same["<b>4.</b> If it changes a file, is the file as it was when shown?"]
+    approved -->|Yes| same["<b>4.</b> If it changes a file, is the file as it was when shown, with nothing unsaved in the editor?"]
     same -->|Yes| run(["It runs"])
     allowed & valid & approved & same -->|No| refuse(["Refused, and the model is told why"])
 ```
@@ -314,4 +314,6 @@ its own chats.
 
 - With several folders open in one window, tools and `AGENTS.md` only use the first.
 - `delete_path` can't delete folders.
+- Commands only see saved files, though `read_file` and `grep` show the model unsaved
+  changes too.
 - There is no undo, so commit before letting the model make changes.

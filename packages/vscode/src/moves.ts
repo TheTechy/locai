@@ -18,13 +18,15 @@ export interface MoveOutcome {
  * or the destination exists. Otherwise shows `approve` a preview and moves
  * only on approval, checking again first in case either path changed
  * while the user was reviewing. `labels` are the paths as the model wrote
- * them, used in the preview and messages.
+ * them, used in the preview and messages. `refusal` says why the source must
+ * stay where it is, if it must; it's checked before asking and before moving.
  */
 export async function moveWithApproval(
 	source: string,
 	destination: string,
 	labels: { source: string; destination: string },
-	approve: (preview: string) => Promise<boolean>
+	approve: (preview: string) => Promise<boolean>,
+	refusal: () => string | null = () => null
 ): Promise<MoveOutcome> {
 	try {
 		const sourceKind = await kindOf(source);
@@ -41,6 +43,9 @@ export async function moveWithApproval(
 			};
 		}
 
+		const refusedBefore = refusal();
+		if (refusedBefore !== null) return { ok: false, message: refusedBefore };
+
 		const preview = [
 			`rename from ${labels.source}`,
 			`rename to ${labels.destination}`,
@@ -56,6 +61,8 @@ export async function moveWithApproval(
 				message: `${labels.source} or ${labels.destination} changed while you were reviewing; the move was not applied. Check both paths and retry.`,
 			};
 		}
+		const refusedSince = refusal();
+		if (refusedSince !== null) return { ok: false, message: refusedSince };
 		await fs.promises.rename(source, destination);
 		return { ok: true, message: `Moved ${labels.source} to ${labels.destination}.` };
 	} catch (err) {

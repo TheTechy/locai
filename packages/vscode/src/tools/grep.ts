@@ -9,7 +9,7 @@ import {
 	ToolResult,
 } from '@locai/core';
 import { compileGrepPattern, searchInWorker } from '../grep';
-import { describeError, fail, ok, parseArgs, resolveWorkspacePath } from './common';
+import { describeError, fail, ok, parseArgs, resolveWorkspacePath, unsavedFiles } from './common';
 
 export async function executeGrep(call: ToolCall): Promise<ToolResult> {
 	const args = parseArgs<{ pattern?: string; path?: string }>(call);
@@ -48,7 +48,8 @@ export async function executeGrep(call: ToolCall): Promise<ToolResult> {
 				maxLineChars: GREP_MAX_LINE_CHARS,
 				maxTotalChars: GREP_MAX_TOTAL_CHARS,
 			},
-			GREP_TIMEOUT_MS
+			GREP_TIMEOUT_MS,
+			unsavedFiles()
 		);
 
 		const out: string[] = matches.length > 0 ? [...matches] : ['(no matches)'];
