@@ -86,7 +86,8 @@ if you change it:
 - **Unfinished tool calls never run.** If a reply is cut short, its tool calls may have
   incomplete arguments, such as half a file.
 - **Images are kept beside the text** and sent with every request until the chat is
-  compacted. The panel shrinks large ones first. If the server says its model can't see
+  compacted. The panel first makes large ones smaller and small ones bigger, as
+  models can miss detail in small images. If the server says its model can't see
   images, earlier ones are replaced with a note so the chat can carry on.
 - **One thing changes history at a time.** Sending, compacting and switching chats
   queue behind each other, so a cancelled reply can't end up in the next chat.

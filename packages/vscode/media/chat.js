@@ -1078,7 +1078,7 @@
 		});
 	}
 
-	/** The image as a data URL, shrunk or converted if need be. @param {File} file */
+	/** The image as a data URL, resized or converted if need be. @param {File} file */
 	async function readImage(file) {
 		// Also proves that it is an image, whatever its name says.
 		const bitmap = await createImageBitmap(file);

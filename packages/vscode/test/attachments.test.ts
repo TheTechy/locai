@@ -64,9 +64,17 @@ test('an SVG is text, so it is attached as text', () => {
 	assert.equal(attachmentProblem({ size: 20, type: 'image/svg+xml', content: '<svg></svg>' }), null);
 });
 
-test('small PNG and JPEG images are sent as they are', () => {
-	assert.deepEqual(imagePlan({ type: 'image/png', size: 5000, width: 800, height: 600 }), { width: 800, height: 600, redraw: false });
-	assert.equal(imagePlan({ type: 'image/jpeg', size: 5000, width: 1536, height: 1536 }).redraw, false);
+test('PNG and JPEG images that are already the right size are sent as they are', () => {
+	assert.deepEqual(imagePlan({ type: 'image/png', size: 5000, width: 1536, height: 600 }), { width: 1536, height: 600, redraw: false });
+	assert.equal(imagePlan({ type: 'image/jpeg', size: 5000, width: 1000, height: 1536 }).redraw, false);
+});
+
+test('small images are enlarged, so the model sees more detail', () => {
+	assert.deepEqual(imagePlan({ type: 'image/png', size: 5000, width: 768, height: 512 }), { width: 1536, height: 1024, redraw: true });
+});
+
+test('tiny images are enlarged only so far', () => {
+	assert.deepEqual(imagePlan({ type: 'image/png', size: 500, width: 32, height: 16 }), { width: 128, height: 64, redraw: true });
 });
 
 test('big images are shrunk, keeping their shape', () => {
@@ -76,6 +84,6 @@ test('big images are shrunk, keeping their shape', () => {
 });
 
 test('images a server may not read, or with large files, are redrawn', () => {
-	assert.equal(imagePlan({ type: 'image/webp', size: 5000, width: 10, height: 10 }).redraw, true);
-	assert.equal(imagePlan({ type: 'image/png', size: MAX_ATTACHMENT_BYTES + 1, width: 10, height: 10 }).redraw, true);
+	assert.equal(imagePlan({ type: 'image/webp', size: 5000, width: 1536, height: 10 }).redraw, true);
+	assert.equal(imagePlan({ type: 'image/png', size: MAX_ATTACHMENT_BYTES + 1, width: 1536, height: 10 }).redraw, true);
 });

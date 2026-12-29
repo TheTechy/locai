@@ -5,17 +5,20 @@
 // @ts-check
 (function () {
 	const MAX_ATTACHMENT_BYTES = 1024 * 1024;
-	/** Higher than for text, as big images are shrunk before they are sent. */
+	/** Higher than for text, as images are resized before they are sent. */
 	const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 
 	/** Images the panel can open. Servers may only read the first two. */
 	const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 
 	/**
-	 * Longest side sent, in pixels. Keeps text in a screenshot readable;
-	 * anything bigger mostly costs time and context.
+	 * Longest side sent, in pixels. Bigger mostly costs time and context.
+	 * Smaller images are enlarged: models can look at them in less detail,
+	 * and Gemma 4 E4B sometimes missed them altogether.
 	 */
-	const MAX_IMAGE_SIDE = 1536;
+	const IMAGE_SIDE = 1536;
+	/** Beyond this, enlarging a tiny icon only adds blur and tokens. */
+	const MAX_ENLARGEMENT = 4;
 
 	/** @param {string | undefined} type The file's MIME type. */
 	function isImage(type) {
@@ -50,11 +53,11 @@
 	 * @param {{ type: string; size: number; width: number; height: number }} image
 	 */
 	function imagePlan({ type, size, width, height }) {
-		const scale = Math.min(1, MAX_IMAGE_SIDE / Math.max(width, height));
+		const scale = Math.min(MAX_ENLARGEMENT, IMAGE_SIDE / Math.max(width, height));
 		return {
 			width: Math.max(1, Math.round(width * scale)),
 			height: Math.max(1, Math.round(height * scale)),
-			redraw: scale < 1 || size > MAX_ATTACHMENT_BYTES || type === 'image/webp',
+			redraw: scale !== 1 || size > MAX_ATTACHMENT_BYTES || type === 'image/webp',
 		};
 	}
 
