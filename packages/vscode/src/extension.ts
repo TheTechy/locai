@@ -22,7 +22,7 @@ import {
 } from '@locai/core';
 import { Bookmark, parseBookmark } from './bookmarks';
 import { ChatStore } from './chatStore';
-import { describeConnection } from './connectionReport';
+import { describeConnection, modelNameProblem } from './connectionReport';
 import { EditorTracker } from './editorTracker';
 import { INSTRUCTIONS_FILE, ProjectInstructionsResult, readProjectInstructions } from './projectInstructions';
 import { nodeHttpFetch } from './nodeHttpFetch';
@@ -30,7 +30,7 @@ import { PendingRequests } from './pendingRequests';
 import { MODES, needsApproval, parseMode, PermissionMode, planRefusal } from './permissionModes';
 import { formatReplyStats } from './replyStatsText';
 import { contextUsedAfter, cutOffNotice, formatContextUsage } from './contextUsage';
-import { parseServerProps, ServerProps } from './serverProps';
+import { askServerProps, ServerProps } from './serverProps';
 import { createToolExecutor, createToolRegistry, ToolUi } from './tools';
 import { disabledToolMessage, isToolEnabled } from './toolToggles';
 
@@ -56,10 +56,10 @@ function log(message: string): void {
 }
 
 /**
- * What the server's /props endpoint last said. Kept with its endpoint;
- * null = not yet detected (or detection failed).
+ * What the server last said about itself, and which server and model that was.
+ * Null until it's first asked.
  */
-let detectedProps: { endpoint: string; props: ServerProps } | null = null;
+let detectedProps: { endpoint: string; model: string; props: ServerProps } | null = null;
 
 /** Identifies the panel to VS Code; also in package.json's activationEvents. */
 const PANEL_TYPE = 'locai.chat';
@@ -717,6 +717,8 @@ function ensureClient(): void {
 		if (e.type === 'done') {
 			contextUsed = contextUsedAfter(e.usage, contextUsed);
 			postStatus();
+			// Ollama only knows the size once the model is loaded, as it now is.
+			if (resolveContextWindow(readSettings()) === 0) void detectServerProps();
 			const { stats } = e.message;
 			panel?.webview.postMessage({ type: 'streamEnd', stats: stats && formatReplyStats(stats) });
 			if (e.cutOff) postNotice(cutOffNotice(readSettings().maxTokens));
@@ -736,11 +738,14 @@ function ensureClient(): void {
 	client.on('error', (e) => {
 		if (e.type === 'error') {
 			log(`Core error: ${e.error.message}`);
+			const modelProblem = modelNameProblem(e.error.message, readSettings().model);
 			panel?.webview.postMessage({
 				type: 'error',
-				message: e.error.message,
+				message: modelProblem ?? e.error.message,
 			});
 			panel?.webview.postMessage({ type: 'streamEnd' });
+			// Its notification lists the server's models.
+			if (modelProblem) void runConnectionTest();
 		}
 	});
 }
@@ -771,7 +776,7 @@ function clientSettings(): ClientSettings {
 		systemPrompt: cfg.systemPrompt || undefined,
 		projectInstructions: projectInstructions.instructions,
 		planMode: mode === 'plan',
-		acceptsImages: serverProps(cfg.endpoint).acceptsImages,
+		acceptsImages: serverProps(cfg).acceptsImages,
 		temperature: cfg.temperature,
 		maxTokens: cfg.maxTokens,
 		// The settings UI enforces a whole number >= 1, but settings.json
@@ -785,7 +790,7 @@ function clientSettings(): ClientSettings {
 
 /**
  * Checks the configured endpoint and tells the user the result: the loaded
- * model on success (offering to use it if locai.model differs), or the
+ * model on success (offering the server's if locai.model isn't one), or the
  * reason and a way to the setting on failure.
  */
 async function runConnectionTest(): Promise<void> {
@@ -801,16 +806,17 @@ async function runConnectionTest(): Promise<void> {
 		}
 		return;
 	}
-	if (!report.suggestedModel) {
+	const models = report.suggestedModels;
+	if (!models) {
 		void vscode.window.showInformationMessage(report.message);
 		return;
 	}
-	const useLabel = `Use ${report.suggestedModel}`;
-	const choice = await vscode.window.showWarningMessage(report.message, useLabel);
-	if (choice === useLabel) {
-		await vscode.workspace
-			.getConfiguration('locai')
-			.update('model', report.suggestedModel, vscode.ConfigurationTarget.Global);
+	const useLabel = models.length === 1 ? `Use ${models[0]}` : 'Choose Model';
+	if ((await vscode.window.showWarningMessage(report.message, useLabel)) !== useLabel) return;
+	const model =
+		models.length === 1 ? models[0] : await vscode.window.showQuickPick(models, { title: 'Model for locai to use' });
+	if (model) {
+		await vscode.workspace.getConfiguration('locai').update('model', model, vscode.ConfigurationTarget.Global);
 	}
 }
 
@@ -832,68 +838,39 @@ function postStatus(): void {
 
 /**
  * Resolves the context window to display: settings value wins when set;
- * otherwise use the last /props detection for the current endpoint, or 0
+ * otherwise use the last detection for the current endpoint and model, or 0
  * (hidden) while detection is pending/failed.
  */
 function resolveContextWindow(cfg: ReturnType<typeof readSettings>): number {
 	if (cfg.contextWindow > 0) return cfg.contextWindow;
-	return serverProps(cfg.endpoint).contextWindow ?? 0;
+	return serverProps(cfg).contextWindow ?? 0;
 }
 
-/** What is known about the server at this endpoint; empty if nothing is. */
-function serverProps(endpoint: string): ServerProps {
-	return detectedProps?.endpoint === endpoint ? detectedProps.props : {};
+/** What is known about this server and model; empty if nothing is. */
+function serverProps({ endpoint, model }: { endpoint: string; model: string }): ServerProps {
+	return detectedProps?.endpoint === endpoint && detectedProps.model === model ? detectedProps.props : {};
 }
 
 /**
- * Asks the llama.cpp server's /props endpoint for its context size, for the
- * composer, and whether its model can see images. The base URL is derived
- * from the configured endpoint (strip any OpenAI-compatible path, mount
- * /props on the root). Asked before every message, as a restarted server may
- * have a new size or model. If there is no answer, the last known size stays.
+ * Asks the server for its context size, for the composer and automatic
+ * compacting, and whether its model can see images. Asked before every
+ * message, as a restarted server may have a new size or model. If there is no
+ * answer, the last known size stays.
  */
 async function detectServerProps(): Promise<void> {
-	const { endpoint } = readSettings();
-	const propsUrl = toPropsUrl(endpoint);
-	if (!propsUrl) return;
-
-	log(`Detecting server properties: GET ${propsUrl}`);
+	const { endpoint, model } = readSettings();
 	let detected: ServerProps = {};
 	try {
-		const controller = new AbortController();
-		const timer = setTimeout(() => controller.abort(), 5000);
-		try {
-			const res = await nodeHttpFetch(5000)(propsUrl, { signal: controller.signal });
-			if (res.ok) detected = parseServerProps(await res.json());
-			else log(`Props detection failed: HTTP ${res.status}`);
-		} finally {
-			clearTimeout(timer);
-		}
+		detected = await askServerProps(endpoint, model, nodeHttpFetch(5000));
+		log(`Server properties: ${JSON.stringify(detected)}`);
 	} catch (err) {
-		log(`Props detection error: ${err instanceof Error ? err.message : String(err)}`);
+		log(`Could not ask for the server's properties: ${errorText(err)}`);
 	}
 
-	log(`Server properties: ${JSON.stringify(detected)}`);
-	const contextWindow = detected.contextWindow ?? serverProps(endpoint).contextWindow;
-	detectedProps = { endpoint, props: { ...detected, contextWindow } };
+	const contextWindow = detected.contextWindow ?? serverProps({ endpoint, model }).contextWindow;
+	detectedProps = { endpoint, model, props: { ...detected, contextWindow } };
 	client?.updateSettings(clientSettings());
 	postStatus();
-}
-
-/**
- * Derives the /props URL from a configured endpoint. Accepts either the
- * full chat-completions URL or a base URL; always mounts /props on the
- * server root (llama.cpp serves it there, not under /v1).
- */
-function toPropsUrl(endpoint: string): string | null {
-	try {
-		const url = new URL(endpoint);
-		url.pathname = '/props';
-		url.search = '';
-		return url.toString();
-	} catch {
-		return null; // Malformed endpoint; nothing to query.
-	}
 }
 
 /**
@@ -929,7 +906,7 @@ async function handleSend(text: string, attachments: unknown[]): Promise<void> {
 	await Promise.all([refreshProjectInstructions(), detectServerProps()]);
 
 	const images = typed.filter((a) => a.kind === 'image').map((a) => a.content);
-	if (images.length > 0 && serverProps(readSettings().endpoint).acceptsImages === false) {
+	if (images.length > 0 && serverProps(readSettings()).acceptsImages === false) {
 		panel?.webview.postMessage({ type: 'unsent', text, attachments: typed });
 		postNotice(
 			"Your message was not sent: the server says its model can't see images. If the model can, restart llama.cpp with its vision file (--mmproj). Otherwise, remove the image."

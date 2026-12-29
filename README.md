@@ -71,8 +71,11 @@ change **Endpoint**:
 | Ollama | `http://localhost:11434` |
 | LM Studio | `http://localhost:1234` |
 
-locai tests the connection when you change the address, and offers to use a model
-it finds there. You can also run **locai: Test Connection** at any time.
+**Using Ollama?** Raise its context length to at least 32K, in its settings. On many
+computers it starts at 4K, which is too small for an agent.
+
+locai tests the connection when you change the address, and offers the
+models it finds there. You can also run **locai: Test Connection** at any time.
 
 ### 4. Try it
 
@@ -116,9 +119,10 @@ or your server doesn't report tokens, nothing is shown.
 
 The numbers beside the model's name show how much of its context is in use. When
 it's 85% full, locai compacts the chat before sending your next message, so that
-message takes longer. This needs to know the context size: if no total is shown,
-set `locai.contextWindow`. One long task can still fill the context before it
-finishes, so start a new chat for a big one.
+message takes longer. This needs to know the context size: if no total is shown
+after the first reply, set `locai.contextWindow`. One long task can still fill the
+context before it finishes, so start a new chat for a big one. If that happens, Ollama
+drops the oldest messages without saying so.
 
 ### Permission modes
 
@@ -157,7 +161,7 @@ Click the settings icon, or search for `locai` in VS Code's Settings.
 | `locai.maxTokens` | The longest reply allowed; 0 leaves it to the server |
 | `locai.maxToolIterations` | How many rounds of tool use one message allows |
 | `locai.terminalTimeout` | How many seconds a command may run |
-| `locai.contextWindow` | The context size locai works to; 0 asks the server, which works with llama.cpp |
+| `locai.contextWindow` | The context size locai works to; 0 asks the server, which works with llama.cpp and Ollama |
 | `locai.autoCompactAt` | How full the context gets before the chat is compacted: 70–90%, or off |
 | `locai.showReplyStats` | Whether tokens, time and speed are shown under each reply |
 | `locai.showToolCalls` | Whether every tool call is shown in the chat, with its result |

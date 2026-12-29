@@ -53,6 +53,9 @@ under the message box and change **Endpoint**:
 | Ollama | `http://localhost:11434` |
 | LM Studio | `http://localhost:1234` |
 
+**Using Ollama?** Raise its context length to at least 32K, in its settings. On many
+computers it starts at 4K, which is too small for an agent.
+
 **4. Try it.** Open a project and ask:
 
 > What does this project do, and where does it start?

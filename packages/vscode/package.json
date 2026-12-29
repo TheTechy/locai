@@ -73,7 +73,7 @@
 					"type": "string",
 					"order": 2,
 					"default": "",
-					"markdownDescription": "Model name to request. Leave empty to use whichever model the server has loaded; some servers, such as Ollama, need a name. [Test the connection](command:locai.testConnection) to see which models the server at `#locai.endpoint#` has loaded."
+					"markdownDescription": "Model name to request. Leave empty to use whichever model the server has loaded; some servers, such as Ollama, need a name. [Test the connection](command:locai.testConnection) to choose from the models the server at `#locai.endpoint#` has."
 				},
 				"locai.tools": {
 					"type": "object",
@@ -196,7 +196,7 @@
 				"locai.contextWindow": {
 					"type": "number",
 					"default": 0,
-					"markdownDescription": "Total context window size in tokens, shown next to the model name and used by `#locai.autoCompactAt#`. It doesn't change the server's own limit, so enter the size your server was started with. 0 (default) = auto-detect from the server's /props endpoint (llama.cpp)."
+					"markdownDescription": "Total context window size in tokens, shown next to the model name and used by `#locai.autoCompactAt#`. It doesn't change the server's own limit, so enter the size your server was started with. 0 (default) = ask the server, which works with llama.cpp and with Ollama once it has replied."
 				},
 				"locai.autoCompactAt": {
 					"type": "integer",

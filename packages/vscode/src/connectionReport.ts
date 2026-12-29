@@ -1,16 +1,16 @@
 /**
  * Turns a connection test result into the message shown to the user, and
- * a model to suggest when locai.model doesn't match what the server has
- * loaded. No vscode import, so it can be tested outside the IDE.
+ * the models to suggest when locai.model isn't one the server has. No vscode import, so it can be tested outside the IDE.
  */
 
 import type { ConnectionTestResult } from '@locai/core';
+import { isSameModel } from './serverProps';
 
 export interface ConnectionReport {
 	ok: boolean;
 	message: string;
-	/** A loaded model to offer as the new locai.model value. */
-	suggestedModel?: string;
+	/** The server's models, to offer as the new locai.model value. */
+	suggestedModels?: string[];
 }
 
 export function describeConnection(result: ConnectionTestResult, configuredModel: string): ConnectionReport {
@@ -21,16 +21,27 @@ export function describeConnection(result: ConnectionTestResult, configuredModel
 	if (result.models.length === 0) {
 		return { ok: true, message: `locai is connected to ${server}, but the server lists no models.` };
 	}
-	if (result.models.includes(configuredModel)) {
+	if (result.models.some((model) => isSameModel(model, configuredModel))) {
 		return { ok: true, message: `locai is connected to ${server}, model ${configuredModel}.` };
 	}
-	const loaded = result.models.join(', ');
 	const configured = configuredModel ? `locai.model is "${configuredModel}"` : 'locai.model is not set';
 	return {
 		ok: true,
-		message: `locai is connected to ${server}. The server has ${loaded} loaded, but ${configured}.`,
-		suggestedModel: result.models[0],
+		message: `locai is connected to ${server}. The server has ${result.models.join(', ')}, but ${configured}.`,
+		suggestedModels: result.models,
 	};
+}
+
+/**
+ * What to tell the user when the server refused a request over the model's
+ * name, going by its error message; null if it failed for another reason.
+ */
+export function modelNameProblem(error: string, configuredModel: string): string | null {
+	if (!/returned 4\d\d: .*(\bmodel\b.{0,100}(is required|not found|does not exist)|specify a model)/is.test(error)) return null;
+	const problem = configuredModel
+		? `The server doesn't have a model called "${configuredModel}".`
+		: 'This server needs a model name, and none is set.';
+	return `${problem} Choose one from the notification, or click the settings icon below and fill in Model. Then press ↑ to bring your message back.`;
 }
 
 /** "host:port" for display; the text as typed if it isn't a URL. */
