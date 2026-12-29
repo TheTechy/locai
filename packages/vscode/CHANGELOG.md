@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Attach images, such as a screenshot of a bug, for models that can see them: paste,
+  drag them in or use the + button.
+
 ## 0.1.2
 
 - Security: a project's own settings can no longer change the server your chats go

@@ -12,6 +12,7 @@ export {
 	Attachment,
 	Usage,
 	composeUserContent,
+	isImageUrl,
 	ToolCall,
 	ToolCallAccumulator,
 	ToolResult,

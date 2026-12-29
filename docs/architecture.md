@@ -85,6 +85,9 @@ if you change it:
   "Not run", and a message that never got a reply is removed.
 - **Unfinished tool calls never run.** If a reply is cut short, its tool calls may have
   incomplete arguments, such as half a file.
+- **Images are kept beside the text** and sent with every request until the chat is
+  compacted. The panel shrinks large ones first. If the server says its model can't see
+  images, earlier ones are replaced with a note so the chat can carry on.
 - **One thing changes history at a time.** Sending, compacting and switching chats
   queue behind each other, so a cancelled reply can't end up in the next chat.
 
@@ -263,7 +266,7 @@ locai uses three addresses, all on the configured server:
 |---|---|
 | `/v1/chat/completions` | Chatting and compacting |
 | `/v1/models` | The connection test |
-| `/props` | Finding the context size, before each message (llama.cpp only; others can set `locai.contextWindow`) |
+| `/props` | Finding the context size and whether the model can see images, before each message (llama.cpp only; others can set `locai.contextWindow`) |
 
 If the server is on another computer, the conversation and any file contents in it are
 sent there. Commands the user approves can also use the network.
@@ -285,7 +288,8 @@ On macOS, chats are in:
 
 With no folder open, they go in `globalStorage/veylas.locai-vscode/no-folder/chats/`
 instead. Chats are saved outside the project, so they can't be committed by accident.
-They are **not encrypted**, and can include the contents of files the model has read.
+They are **not encrypted**, and can include attached images and the contents of files the
+model has read.
 
 VS Code treats a folder and a `.code-workspace` file as different projects, so each has
 its own chats.

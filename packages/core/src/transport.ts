@@ -60,6 +60,8 @@ export interface TransportRequest {
 	 * the request when unset, leaving the choice to the model.
 	 */
 	toolChoice?: 'none';
+	/** False replaces images with a note, as the server would refuse the request. */
+	acceptsImages?: boolean;
 }
 
 /** OpenAI-compatible function tool schema. */
@@ -119,7 +121,7 @@ export async function* streamChatCompletion(
 				},
 				body: JSON.stringify({
 					model: req.model || undefined,
-					messages: req.messages.map(toWireMessage),
+					messages: req.messages.map((message) => toWireMessage(message, req.acceptsImages)),
 					stream: true,
 					// Servers leave token usage out of streamed replies unless asked.
 					stream_options: { include_usage: true },
@@ -168,10 +170,10 @@ export async function* streamChatCompletion(
  * shape. Without this, servers never see which tools the model called
  * (`tool_calls`) or which call a tool result answers (`tool_call_id`).
  */
-function toWireMessage(message: ChatMessage): Record<string, unknown> {
+function toWireMessage(message: ChatMessage, acceptsImages = true): Record<string, unknown> {
 	const wire: Record<string, unknown> = {
 		role: message.role,
-		content: message.content,
+		content: message.images ? contentWithImages(message.content, message.images, acceptsImages) : message.content,
 	};
 	if (message.name !== undefined) wire.name = message.name;
 	if (message.toolCalls && message.toolCalls.length > 0) {
@@ -183,6 +185,17 @@ function toWireMessage(message: ChatMessage): Record<string, unknown> {
 	}
 	if (message.toolCallId !== undefined) wire.tool_call_id = message.toolCallId;
 	return wire;
+}
+
+/** Images go first: models are commonly trained to see the image, then the question. */
+function contentWithImages(text: string, images: string[], acceptsImages: boolean): unknown {
+	if (!acceptsImages) {
+		return `${text}\n\n[${images.length} attached image(s) left out: the current model cannot see images]`.trim();
+	}
+	return [
+		...images.map((url) => ({ type: 'image_url', image_url: { url } })),
+		...(text ? [{ type: 'text', text }] : []),
+	];
 }
 
 /**

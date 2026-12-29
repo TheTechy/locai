@@ -75,7 +75,7 @@
 		'Almost there\u2026',
 	];
 
-	/** Pending attachments: { name, kind, content } — sent with the next message. */
+	/** Sent with the next message. An image's content is a data URL. */
 	/** @type {Array<{ name: string; kind: string; content: string }>} */
 	const pendingAttachments = [];
 
@@ -866,10 +866,24 @@
 		bookmarkAction();
 	});
 
-	/** @param {string} text @param {string[]} attachmentNames @param {number} item */
-	function addUserMessage(text, attachmentNames, item) {
+	/** @param {string} text @param {string[]} attachmentNames @param {number} item @param {string[]} [images] */
+	function addUserMessage(text, attachmentNames, item, images = []) {
 		const attached = attachmentNames.length > 0 ? `[attached: ${attachmentNames.join(', ')}]` : '';
-		addMessage('user', [text, attached].filter(Boolean).join('\n'), item);
+		const el = addMessage('user', [text, attached].filter(Boolean).join('\n'), item);
+		if (images.length === 0) return;
+		const row = document.createElement('div');
+		row.className = 'message-images';
+		row.append(...images.map((url) => imageElement(url, 'Attached image')));
+		el.prepend(row);
+		scrollToEnd();
+	}
+
+	/** @param {string} url @param {string} description */
+	function imageElement(url, description) {
+		const img = document.createElement('img');
+		img.src = url;
+		img.alt = description;
+		return img;
 	}
 
 	/** Redraws the panel for another chat. @param {any[]} items */
@@ -882,7 +896,7 @@
 		compactDivider = null;
 		clearAttachments();
 		items.forEach((item, i) => {
-			if (item.kind === 'user') addUserMessage(item.text, item.attachmentNames, i);
+			if (item.kind === 'user') addUserMessage(item.text, item.attachmentNames, i, item.images);
 			else if (item.kind === 'compacted') addNote('compact-divider', COMPACTED_TEXT);
 			else {
 				addMessage('assistant', item.text, i);
@@ -953,7 +967,7 @@
 	// ---- attachments ------------------------------------------------------
 
 	// Which files are allowed lives in attachments.js (loaded first, and unit-tested).
-	const { attachmentProblem, MAX_ATTACHMENT_BYTES } = /** @type {any} */ (globalThis).locaiAttachments;
+	const { attachmentProblem, imagePlan, isImage, maxBytes, IMAGE_TYPES } = /** @type {any} */ (globalThis).locaiAttachments;
 
 	/** The open file or selection, offered but not attached until clicked. */
 	/** @type {{ kind: string; name: string; label: string } | null} */
@@ -965,7 +979,8 @@
 			const att = pendingAttachments[i];
 			const chip = document.createElement('span');
 			chip.className = 'attachment-chip';
-			chip.textContent = att.name;
+			if (att.kind === 'image') chip.append(imageElement(att.content, ''));
+			chip.append(att.name);
 			const remove = document.createElement('button');
 			remove.type = 'button';
 			remove.className = 'chip-remove';
@@ -1001,7 +1016,7 @@
 		renderAttachments();
 	}
 
-	/** @param {Array<{ name: string; size: number; content?: string; kind?: string }>} files */
+	/** @param {Array<{ name: string; size: number; type?: string; content?: string; kind?: string }>} files */
 	function addAttachments(files) {
 		for (const file of files) {
 			const problem = attachmentProblem(file);
@@ -1011,19 +1026,19 @@
 			}
 			pendingAttachments.push({
 				name: file.name,
-				kind: file.kind ?? 'file',
+				kind: file.kind ?? (isImage(file.type) ? 'image' : 'file'),
 				content: /** @type {string} */ (file.content),
 			});
 		}
 		renderAttachments();
 	}
 
-	// Hidden file input for the add-files button (picks text-like files).
+	// Hidden file input for the add-files button (picks images and text-like files).
 	const fileInput = document.createElement('input');
 	fileInput.type = 'file';
 	fileInput.multiple = true;
 	fileInput.style.display = 'none';
-	fileInput.accept = '.txt,.md,.json,.ts,.tsx,.js,.jsx,.py,.rs,.go,.c,.cpp,.h,.css,.html,.xml,.yml,.yaml,.toml,.sh,.sql,.csv,.log,text/*';
+	fileInput.accept = IMAGE_TYPES.join(',') + ',.txt,.md,.json,.ts,.tsx,.js,.jsx,.py,.rs,.go,.c,.cpp,.h,.css,.html,.xml,.yml,.yaml,.toml,.sh,.sql,.csv,.log,text/*';
 	fileInput.addEventListener('change', () => {
 		readFiles(fileInput.files).then(addAttachments);
 		fileInput.value = '';
@@ -1033,25 +1048,65 @@
 	attachBtn.addEventListener('click', () => fileInput.click());
 
 	/**
-	 * Reads files as text. One that is too big or can't be read has no content.
+	 * Reads files as text, and images as data URLs. One that is too big or
+	 * can't be read has no content.
 	 * @param {FileList | null | undefined} fileList
 	 */
 	function readFiles(fileList) {
-		const files = Array.from(fileList || []);
 		return Promise.all(
-			files.map(
-				(f) =>
-					new Promise((resolve) => {
-						if (f.size > MAX_ATTACHMENT_BYTES) return resolve({ name: f.name, size: f.size });
-						const reader = new FileReader();
-						reader.onload = () =>
-							resolve({ name: f.name, size: f.size, content: String(reader.result) });
-						reader.onerror = () => resolve({ name: f.name, size: f.size });
-						reader.readAsText(f);
-					})
-			)
+			Array.from(fileList || []).map(async (f) => {
+				const file = { name: f.name, size: f.size, type: f.type };
+				if (f.size > maxBytes(f.type)) return file;
+				try {
+					return { ...file, content: await (isImage(f.type) ? readImage(f) : readAs('Text', f)) };
+				} catch {
+					// addAttachments tells the user that it couldn't be read.
+					return file;
+				}
+			})
 		);
 	}
+
+	/** @param {'Text' | 'DataURL'} format @param {File} file @returns {Promise<string>} */
+	function readAs(format, file) {
+		return new Promise((resolve, reject) => {
+			const reader = new FileReader();
+			reader.onload = () => resolve(String(reader.result));
+			reader.onerror = () => reject(reader.error);
+			if (format === 'Text') reader.readAsText(file);
+			else reader.readAsDataURL(file);
+		});
+	}
+
+	/** The image as a data URL, shrunk or converted if need be. @param {File} file */
+	async function readImage(file) {
+		// Also proves that it is an image, whatever its name says.
+		const bitmap = await createImageBitmap(file);
+		try {
+			const plan = imagePlan({ type: file.type, size: file.size, width: bitmap.width, height: bitmap.height });
+			if (!plan.redraw) return await readAs('DataURL', file);
+			const canvas = document.createElement('canvas');
+			canvas.width = plan.width;
+			canvas.height = plan.height;
+			const context = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
+			// JPEG has no transparency; without this it turns black.
+			context.fillStyle = 'white';
+			context.fillRect(0, 0, plan.width, plan.height);
+			context.imageSmoothingQuality = 'high';
+			context.drawImage(bitmap, 0, 0, plan.width, plan.height);
+			return canvas.toDataURL('image/jpeg', 0.9);
+		} finally {
+			bitmap.close();
+		}
+	}
+
+	inputEl.addEventListener('paste', (e) => {
+		const data = e.clipboardData;
+		// Some apps copy text as a picture too; the text is what was meant.
+		if (!data || data.files.length === 0 || data.types.includes('text/plain')) return;
+		e.preventDefault();
+		readFiles(data.files).then(addAttachments);
+	});
 
 	// ---- tool calls --------------------------------------------------------
 
@@ -1425,7 +1480,7 @@
 		const msg = event.data;
 		switch (msg.type) {
 			case 'userMessage':
-				addUserMessage(msg.text, msg.attachmentNames, msg.item);
+				addUserMessage(msg.text, msg.attachmentNames, msg.item, msg.images);
 				break;
 			case 'notice':
 				addNote('notice', msg.text);

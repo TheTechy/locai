@@ -1025,6 +1025,28 @@ body {
 	border: 1px solid var(--vscode-panel-border, #444);
 }
 
+.attachment-chip img {
+	width: 28px;
+	height: 28px;
+	object-fit: cover;
+	border-radius: 4px;
+}
+
+.message-images {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin-bottom: 6px;
+}
+
+/* A fixed height, so the chat doesn't jump as images load. */
+.message-images img {
+	height: 160px;
+	max-width: 100%;
+	object-fit: contain;
+	border-radius: 6px;
+}
+
 /* Offered, not attached yet. */
 .context-chip,
 .context-chip:hover:not(:disabled) {

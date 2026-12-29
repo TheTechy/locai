@@ -5,16 +5,57 @@
 // @ts-check
 (function () {
 	const MAX_ATTACHMENT_BYTES = 1024 * 1024;
+	/** Higher than for text, as big images are shrunk before they are sent. */
+	const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
+
+	/** Images the panel can open. Servers may only read the first two. */
+	const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+
+	/**
+	 * Longest side sent, in pixels. Keeps text in a screenshot readable;
+	 * anything bigger mostly costs time and context.
+	 */
+	const MAX_IMAGE_SIDE = 1536;
+
+	/** @param {string | undefined} type The file's MIME type. */
+	function isImage(type) {
+		return type !== undefined && IMAGE_TYPES.includes(type);
+	}
+
+	/** @param {string | undefined} type */
+	function maxBytes(type) {
+		return isImage(type) ? MAX_IMAGE_BYTES : MAX_ATTACHMENT_BYTES;
+	}
 
 	/**
 	 * Why a file can't be attached, or null if it can.
-	 * @param {{ size: number; content?: string }} file `content` is undefined if it wasn't read.
+	 * @param {{ size: number; type?: string; content?: string }} file `content` is undefined if it wasn't read.
 	 */
 	function attachmentProblem(file) {
-		if (file.size > MAX_ATTACHMENT_BYTES) return 'It is over the 1 MB limit.';
-		if (file.content === undefined) return 'It could not be read. Folders can’t be attached.';
-		if (!isText(file.content)) return 'Only text files can be attached.';
+		if (file.size > maxBytes(file.type)) return `It is over the ${maxBytes(file.type) / 1024 / 1024} MB limit.`;
+		if (file.content === undefined) {
+			return isImage(file.type)
+				? 'The image could not be opened. It may be damaged.'
+				: 'It could not be read. Folders can’t be attached.';
+		}
+		if (!isImage(file.type) && !isText(file.content)) {
+			return 'Only text files and PNG, JPEG or WebP images can be attached.';
+		}
 		return null;
+	}
+
+	/**
+	 * How to send an image: its size, and whether it has to be redrawn or
+	 * the file can go as it is.
+	 * @param {{ type: string; size: number; width: number; height: number }} image
+	 */
+	function imagePlan({ type, size, width, height }) {
+		const scale = Math.min(1, MAX_IMAGE_SIDE / Math.max(width, height));
+		return {
+			width: Math.max(1, Math.round(width * scale)),
+			height: Math.max(1, Math.round(height * scale)),
+			redraw: scale < 1 || size > MAX_ATTACHMENT_BYTES || type === 'image/webp',
+		};
 	}
 
 	/**
@@ -28,7 +69,7 @@
 		return suspicious <= content.length * 0.2;
 	}
 
-	const api = { attachmentProblem, MAX_ATTACHMENT_BYTES };
+	const api = { attachmentProblem, imagePlan, isImage, maxBytes, IMAGE_TYPES, MAX_ATTACHMENT_BYTES, MAX_IMAGE_BYTES };
 	// @ts-ignore -- `module` exists only when loaded by Node (tests).
 	if (typeof module === 'object' && module.exports) module.exports = api;
 	else /** @type {any} */ (globalThis).locaiAttachments = api;

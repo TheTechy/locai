@@ -111,6 +111,7 @@ export class LocaiClient {
 			model: settings.model,
 			projectInstructions: settings.projectInstructions,
 			planMode: settings.planMode,
+			acceptsImages: settings.acceptsImages,
 			temperature: settings.temperature,
 			maxTokens: settings.maxTokens,
 			maxToolIterations: settings.maxToolIterations,
@@ -256,6 +257,8 @@ export class LocaiClient {
 				text: opts.text,
 				attachmentNames: opts.attachments.map((a) => a.name ?? a.kind),
 			};
+			const images = opts.attachments.filter((a) => a.kind === 'image').map((a) => a.content);
+			if (images.length > 0) userMessage.images = images;
 		}
 		this.history.push(userMessage);
 
@@ -511,6 +514,7 @@ export class LocaiClient {
 				signal: controller.signal,
 				tools: this.toolRegistry?.getSchemas(),
 				toolChoice: opts.toolChoice,
+				acceptsImages: this.options.acceptsImages,
 			}
 		);
 

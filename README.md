@@ -82,9 +82,15 @@ Open a project and ask:
 
 ## Using locai
 
-**Add files** with the **+** button or by dragging them in: text files only, up to
-1 MB each. The dashed chip above the message box offers the file you have open, or
+**Add files** with the **+** button or by dragging them in: text files up to 1 MB
+each, or images. The dashed chip above the message box offers the file you have open, or
 the lines you've selected. Click it to include them.
+
+**Show it an image**, such as a screenshot of a bug, if your model can see images. Paste
+it into the message box or add it like any other file: PNG, JPEG or WebP, up to 20 MB.
+Large ones are shrunk first. With llama.cpp, start the server with the model's vision
+file too: `--mmproj your-mmproj.gguf`. Images stay in the context, and are sent again with
+each message, until the chat is compacted.
 
 **Press ↑** in the message box to bring back earlier prompts from this project, and
 **↓** to return to what you were typing. If you've started a message, move the

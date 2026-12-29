@@ -10,6 +10,8 @@ export type Role = 'system' | 'user' | 'assistant' | 'tool';
 export interface ChatMessage {
 	role: Role;
 	content: string;
+	/** For a user message: attached images, as data URLs. */
+	images?: string[];
 	/** Optional attachment metadata (e.g. file references). Stage 3+. */
 	name?: string;
 	/** For role 'assistant': tool calls the model requested this turn. */
@@ -18,7 +20,7 @@ export interface ChatMessage {
 	toolCallId?: string;
 	/**
 	 * For a user message with attachments: what the user typed and what they
-	 * attached, since `content` has the attachments inlined. Not sent.
+	 * attached, since `content` has attached text inlined. Not sent.
 	 */
 	source?: { text: string; attachmentNames: string[] };
 	/** For the message that ends a reply: what the whole reply took. Not sent. */
@@ -40,22 +42,30 @@ export interface ToolResult {
 export interface SendOptions {
 	/** User text for this turn. */
 	text: string;
-	/** Attachments (files/selections) inlined into the user message. */
+	/** Files and selections go into the message's text; images go beside it. */
 	attachments?: Attachment[];
 }
 
 export interface Attachment {
-	/** e.g. "file" | "selection" | "drop" */
+	/** e.g. "file" | "selection" | "image" */
 	kind: string;
 	/** Display name, e.g. a file path. */
 	name?: string;
-	/** Raw content to inject into the prompt. */
+	/** Raw content to inject into the prompt; for an image, a data URL (see isImageUrl). */
 	content: string;
+}
+
+/** PNG and JPEG are the formats every server that accepts images can read. */
+const IMAGE_URL = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/;
+
+export function isImageUrl(value: unknown): value is string {
+	return typeof value === 'string' && IMAGE_URL.test(value);
 }
 
 /**
  * Renders a user turn (text + attachments) into a single content string
- * for the OpenAI-compatible chat format. Text-only turns are unchanged.
+ * for the OpenAI-compatible chat format. Text-only turns are unchanged, and
+ * images are left out: they are sent separately.
  */
 export function composeUserContent(
 	text: string,
@@ -64,6 +74,7 @@ export function composeUserContent(
 	if (!attachments || attachments.length === 0) return text;
 	const parts = [text];
 	for (const att of attachments) {
+		if (att.kind === 'image') continue;
 		const label = att.name ? `${att.kind}: ${att.name}` : att.kind;
 		parts.push(
 			`\n\n--- Attachment (${label}) ---\n${att.content}\n--- End attachment ---`
@@ -242,6 +253,8 @@ export interface LocaiClientOptions {
 	projectInstructions?: ProjectInstructions;
 	/** Tells the model to propose a plan. Offering only read-only tools is the adapter's job. */
 	planMode?: boolean;
+	/** False if the model can't see images; earlier ones are then left out. Undefined = not known. */
+	acceptsImages?: boolean;
 	/** Sampling temperature. */
 	temperature?: number;
 	/** Max tokens to generate (0/undefined = server default). */
@@ -266,7 +279,7 @@ export interface LocaiClientOptions {
 /** The request settings an IDE lets the user change while a client is in use. */
 export type ClientSettings = Pick<
 	LocaiClientOptions,
-	'endpoint' | 'model' | 'systemPrompt' | 'projectInstructions' | 'planMode' | 'temperature' | 'maxTokens' | 'maxToolIterations'
+	'endpoint' | 'model' | 'systemPrompt' | 'projectInstructions' | 'planMode' | 'acceptsImages' | 'temperature' | 'maxTokens' | 'maxToolIterations'
 >;
 
 /**

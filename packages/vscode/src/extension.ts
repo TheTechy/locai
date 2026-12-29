@@ -17,6 +17,7 @@ import {
 	ClientSettings,
 	conversationTitle,
 	conversationToMarkdown,
+	isImageUrl,
 	LocaiClient,
 	shouldAutoCompact,
 	testConnection,
@@ -31,6 +32,7 @@ import { PendingRequests } from './pendingRequests';
 import { MODES, needsApproval, parseMode, PermissionMode, planRefusal } from './permissionModes';
 import { formatReplyStats } from './replyStatsText';
 import { contextUsedAfter, cutOffNotice, formatContextUsage } from './contextUsage';
+import { parseServerProps, ServerProps } from './serverProps';
 import { createToolExecutor, createToolRegistry, ToolUi } from './tools';
 import { disabledToolMessage, isToolEnabled } from './toolToggles';
 
@@ -56,10 +58,10 @@ function log(message: string): void {
 }
 
 /**
- * Context window (n_ctx) detected from the server's /props endpoint.
- * Kept with its endpoint; null = not yet detected (or detection failed).
+ * What the server's /props endpoint last said. Kept with its endpoint;
+ * null = not yet detected (or detection failed).
  */
-let detectedContextWindow: { endpoint: string; nCtx: number } | null = null;
+let detectedProps: { endpoint: string; props: ServerProps } | null = null;
 
 /** Identifies the panel to VS Code; also in package.json's activationEvents. */
 const PANEL_TYPE = 'locai.chat';
@@ -174,7 +176,7 @@ export function activate(context: vscode.ExtensionContext): void {
 				panel?.webview.postMessage({ type: 'settingsChanged' });
 				postStatus();
 				// Endpoint may have changed: re-detect against the new URL.
-				void detectContextWindow();
+				void detectServerProps();
 			}
 			// A new endpoint gets checked straight away, so a typo shows up
 			// now rather than on the next message.
@@ -233,7 +235,7 @@ function setUpPanel(context: vscode.ExtensionContext, created: vscode.WebviewPan
 				log('Webview ready');
 				ensureClient();
 				applySettings();
-				void detectContextWindow();
+				void detectServerProps();
 				postEditorContext();
 				postMode();
 				restoring ??= restoreLastChat().catch((err) =>
@@ -771,6 +773,7 @@ function clientSettings(): ClientSettings {
 		systemPrompt: cfg.systemPrompt || undefined,
 		projectInstructions: projectInstructions.instructions,
 		planMode: mode === 'plan',
+		acceptsImages: serverProps(cfg.endpoint).acceptsImages,
 		temperature: cfg.temperature,
 		maxTokens: cfg.maxTokens,
 		// The settings UI enforces a whole number >= 1, but settings.json
@@ -836,53 +839,47 @@ function postStatus(): void {
  */
 function resolveContextWindow(cfg: ReturnType<typeof readSettings>): number {
 	if (cfg.contextWindow > 0) return cfg.contextWindow;
-	if (detectedContextWindow && detectedContextWindow.endpoint === cfg.endpoint) {
-		return detectedContextWindow.nCtx;
-	}
-	return 0;
+	return serverProps(cfg.endpoint).contextWindow ?? 0;
+}
+
+/** What is known about the server at this endpoint; empty if nothing is. */
+function serverProps(endpoint: string): ServerProps {
+	return detectedProps?.endpoint === endpoint ? detectedProps.props : {};
 }
 
 /**
- * Queries the llama.cpp server's /props endpoint for n_ctx and pushes the
- * result to the composer. The base URL is derived from the configured
- * endpoint (strip any OpenAI-compatible path, mount /props on the root).
- * Asked before every message, as a restarted server may have a new size.
- * On failure the last known total stays, or it is hidden if there is none.
+ * Asks the llama.cpp server's /props endpoint for its context size, for the
+ * composer, and whether its model can see images. The base URL is derived
+ * from the configured endpoint (strip any OpenAI-compatible path, mount
+ * /props on the root). Asked before every message, as a restarted server may
+ * have a new size or model. If there is no answer, the last known size stays.
  */
-async function detectContextWindow(): Promise<void> {
-	const cfg = readSettings();
-	if (cfg.contextWindow > 0) return; // Explicit setting wins; no need to ask.
-
-	const propsUrl = toPropsUrl(cfg.endpoint);
+async function detectServerProps(): Promise<void> {
+	const { endpoint } = readSettings();
+	const propsUrl = toPropsUrl(endpoint);
 	if (!propsUrl) return;
 
-	log(`Detecting context window: GET ${propsUrl}`);
+	log(`Detecting server properties: GET ${propsUrl}`);
+	let detected: ServerProps = {};
 	try {
 		const controller = new AbortController();
 		const timer = setTimeout(() => controller.abort(), 5000);
 		try {
 			const res = await nodeHttpFetch(5000)(propsUrl, { signal: controller.signal });
-			if (!res.ok) {
-				log(`Props detection failed: HTTP ${res.status}`);
-				return;
-			}
-			const props = (await res.json()) as {
-				default_generation_settings?: { n_ctx?: number };
-			};
-			const nCtx = props.default_generation_settings?.n_ctx;
-			if (typeof nCtx === 'number' && nCtx > 0) {
-				log(`Context window detected: ${nCtx}`);
-				detectedContextWindow = { endpoint: cfg.endpoint, nCtx };
-				postStatus();
-			} else {
-				log('Props detection: no n_ctx in response');
-			}
+			if (res.ok) detected = parseServerProps(await res.json());
+			else log(`Props detection failed: HTTP ${res.status}`);
 		} finally {
 			clearTimeout(timer);
 		}
 	} catch (err) {
 		log(`Props detection error: ${err instanceof Error ? err.message : String(err)}`);
 	}
+
+	log(`Server properties: ${JSON.stringify(detected)}`);
+	const contextWindow = detected.contextWindow ?? serverProps(endpoint).contextWindow;
+	detectedProps = { endpoint, props: { ...detected, contextWindow } };
+	client?.updateSettings(clientSettings());
+	postStatus();
 }
 
 /**
@@ -1042,7 +1039,16 @@ async function handleSend(text: string, attachments: unknown[]): Promise<void> {
 
 	log(`handleSend: ${text.slice(0, 80)}${text.length > 80 ? '…' : ''} (${typed.length} attachments)`);
 
-	await Promise.all([refreshProjectInstructions(), detectContextWindow()]);
+	await Promise.all([refreshProjectInstructions(), detectServerProps()]);
+
+	const images = typed.filter((a) => a.kind === 'image').map((a) => a.content);
+	if (images.length > 0 && serverProps(readSettings().endpoint).acceptsImages === false) {
+		panel?.webview.postMessage({ type: 'unsent', text, attachments: typed });
+		postNotice(
+			"Your message was not sent: the server says its model can't see images. If the model can, restart llama.cpp with its vision file (--mmproj). Otherwise, remove the image."
+		);
+		return;
+	}
 
 	if (!(await autoCompact())) {
 		panel?.webview.postMessage({ type: 'unsent', text, attachments: typed });
@@ -1058,7 +1064,7 @@ async function handleSend(text: string, attachments: unknown[]): Promise<void> {
 
 	// Echo the user message (plus attachment names) into the webview immediately.
 	const item = itemCount();
-	panel?.webview.postMessage({ type: 'userMessage', text, attachmentNames, item });
+	panel?.webview.postMessage({ type: 'userMessage', text, attachmentNames, images, item });
 	panel?.webview.postMessage({ type: 'streamStart', item: item + 1 });
 
 	try {
@@ -1074,7 +1080,8 @@ function isAttachment(v: unknown): v is Attachment {
 	return (
 		typeof v === 'object' &&
 		v !== null &&
-		typeof (v as Attachment).content === 'string'
+		typeof (v as Attachment).content === 'string' &&
+		((v as Attachment).kind !== 'image' || isImageUrl((v as Attachment).content))
 	);
 }
 
