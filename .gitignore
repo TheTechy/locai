@@ -4,11 +4,9 @@ dist/
 dist-test/
 *.tsbuildinfo
 *.vsix
-
 # macOS
 .DS_Store
-
 # Captured requests:
 DATA/
-
 notes.md
+review.md

@@ -224,7 +224,9 @@ Even in Accept edits, locai asks before changing anything in `.git` or `.vscode`
 amount to running a command.
 
 The mode is remembered per project in VS Code's own storage. It isn't a setting, because
-a project's settings file could then loosen it for whoever opens the project.
+a project's settings file could then loosen it for whoever opens the project. For the
+same reason, VS Code ignores `locai.endpoint` and `locai.tools` in a project's settings:
+both have the `machine` scope in `package.json`.
 
 ### Files
 

@@ -155,6 +155,9 @@ Click the settings icon, or search for `locai` in VS Code's Settings.
 | `locai.showReplyStats` | Whether tokens, time and speed are shown under each reply |
 | `locai.showToolCalls` | Whether every tool call is shown in the chat, with its result |
 
+A project's own settings can't change `locai.endpoint` or `locai.tools`, so opening
+someone else's project can't redirect your chats or turn on a tool.
+
 ## Getting good results from local models
 
 Local models are often small, and small models make more mistakes.

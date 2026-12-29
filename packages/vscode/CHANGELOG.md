@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Security: a project's own settings can no longer change the server your chats go
+  to, or which tools are on. If you set `locai.endpoint` or `locai.tools` for a
+  single project, set them in your user settings instead.
+
 ## 0.1.1
 
 - Web addresses in replies and command output are now clickable. Hover over a
