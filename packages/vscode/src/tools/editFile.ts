@@ -1,8 +1,8 @@
 import * as fs from 'fs';
 import { EDIT_FILE_MAX_DIFF_LINES, ToolCall, ToolResult } from '@locai/core';
 import { buildUnifiedDiff } from '../diff';
-import { countOccurrences, replaceLiteral } from '../edits';
-import { isProbablyBinary } from '../fileFilters';
+import { replaceOnce } from '../edits';
+import { uneditableReason } from '../fileFilters';
 import { ToolUi, describeError, fail, ok, parseArgs, resolveWorkspacePath } from './common';
 
 /**
@@ -39,9 +39,8 @@ export async function executeEditFile(call: ToolCall, ui: ToolUi): Promise<ToolR
 			return fail(call, `Not a file: ${args.path}`);
 		}
 		const buffer = await fs.promises.readFile(target!);
-		if (isProbablyBinary(buffer)) {
-			return fail(call, `${args.path} appears to be a binary file; refusing to edit it.`);
-		}
+		const reason = uneditableReason(buffer);
+		if (reason) return fail(call, `Refusing to edit ${args.path}: ${reason}`);
 		original = buffer.toString('utf8');
 	} catch (err) {
 		const message = describeError(err);
@@ -49,15 +48,17 @@ export async function executeEditFile(call: ToolCall, ui: ToolUi): Promise<ToolR
 	}
 
 	// The critical safety gate: old_string must appear exactly once.
-	const occurrences = countOccurrences(original, args.old_string);
-	if (occurrences === 0) {
+	const edit = replaceOnce(original, args.old_string, args.new_string);
+	if ('occurrences' in edit) {
+		if (edit.occurrences > 1) {
+			return fail(call, `old_string appears ${edit.occurrences} times in ${args.path}; provide more surrounding context to make it unique.`);
+		}
 		return fail(call, `old_string not found in ${args.path}. The file may have changed; re-read it and retry with the current content.`);
 	}
-	if (occurrences > 1) {
-		return fail(call, `old_string appears ${occurrences} times in ${args.path}; provide more surrounding context to make it unique.`);
+	const { updated } = edit;
+	if (updated === original) {
+		return fail(call, 'old_string and new_string differ only in their line endings, which edit_file keeps as they are; nothing to change.');
 	}
-
-	const updated = replaceLiteral(original, args.old_string, args.new_string);
 	const diff = buildUnifiedDiff(original, updated, args.path, EDIT_FILE_MAX_DIFF_LINES);
 
 	// Show the diff and wait for the user's decision. If the panel is gone

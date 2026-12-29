@@ -5,6 +5,11 @@
 - Security: a project's own settings can no longer change the server your chats go
   to, or which tools are on. If you set `locai.endpoint` or `locai.tools` for a
   single project, set them in your user settings instead.
+- Fixed: changing a file saved in an older encoding could damage its accented
+  characters. locai now refuses, and explains how to convert the file to UTF-8.
+- Fixed: edits covering several lines failed in files with Windows line endings.
+- Fixed: rewriting a whole file with Windows line endings changed them all, so git
+  showed every line as changed.
 
 ## 0.1.1
 

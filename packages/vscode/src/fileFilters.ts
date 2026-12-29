@@ -3,6 +3,8 @@
  * by modules that are tested outside the IDE.
  */
 
+import { isUtf8 } from 'buffer';
+
 /**
  * Entries the model rarely needs and that bloat listings: VCS metadata,
  * dependency folders, and dotfiles. The model can still reach them via
@@ -31,4 +33,21 @@ export function isProbablyBinary(buffer: Buffer): boolean {
 		}
 	}
 	return sample.length > 0 && suspicious / sample.length > 0.1;
+}
+
+/**
+ * Why a file can't safely be changed as text, or null if it can. Reading
+ * other encodings as UTF-8 loses their accented characters, so saving the
+ * file again would damage lines the diff never showed.
+ */
+export function uneditableReason(buffer: Buffer): string | null {
+	if (isProbablyBinary(buffer)) return 'it appears to be a binary file.';
+	if (!isUtf8(buffer)) {
+		return (
+			"it isn't saved as UTF-8, so changing it could damage its accented characters. Do not retry. " +
+			'Tell the user they can convert it in VS Code: click the encoding in the status bar, choose ' +
+			'"Reopen with Encoding" and the one that shows the text correctly, then "Save with Encoding" and "UTF-8".'
+		);
+	}
+	return null;
 }

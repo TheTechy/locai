@@ -4,13 +4,45 @@
  */
 
 /**
- * Replaces the first occurrence of `search` in `content` with `replacement`,
- * inserting the replacement verbatim. A plain string passed as the second
- * argument of String.replace expands `$$`, `$&`, `` $` `` and `$'`; passing a
- * function instead turns that off.
+ * Replaces `oldText` with `newText` if it appears exactly once; otherwise
+ * says how many times it does. Line endings don't have to match: models write
+ * \n even when the file uses \r\n. New lines get the ending used around them.
  */
-export function replaceLiteral(content: string, search: string, replacement: string): string {
-	return content.replace(search, () => replacement);
+export function replaceOnce(
+	content: string,
+	oldText: string,
+	newText: string
+): { updated: string } | { occurrences: number } {
+	const search = toLf(oldText);
+	const lfContent = toLf(content);
+	const occurrences = countOccurrences(lfContent, search);
+	if (occurrences !== 1) return { occurrences };
+
+	const lfStart = lfContent.indexOf(search);
+	const start = originalOffset(content, lfStart);
+	const end = originalOffset(content, lfStart + search.length);
+	const rest = content.slice(start);
+	const replacement = matchLineEndings(newText, rest.includes('\n') ? rest : content);
+	return { updated: content.slice(0, start) + replacement + content.slice(end) };
+}
+
+/** `text` with the kind of line ending `example` uses first, or \n if it has none. */
+export function matchLineEndings(text: string, example: string): string {
+	const ending = /\r?\n/.exec(example)?.[0] ?? '\n';
+	return toLf(text).split('\n').join(ending);
+}
+
+function toLf(text: string): string {
+	return text.replace(/\r\n/g, '\n');
+}
+
+/** Where a position in `toLf(content)` falls in `content` itself. */
+function originalOffset(content: string, lfOffset: number): number {
+	let offset = 0;
+	for (let i = 0; i < lfOffset; i++) {
+		offset += content.startsWith('\r\n', offset) ? 2 : 1;
+	}
+	return offset;
 }
 
 /**

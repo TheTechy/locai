@@ -1,7 +1,8 @@
 import * as fs from 'fs';
 import { EDIT_FILE_MAX_DIFF_LINES, ToolCall, ToolResult, WRITE_FILE_MAX_BYTES } from '@locai/core';
 import { buildUnifiedDiff } from '../diff';
-import { isProbablyBinary } from '../fileFilters';
+import { matchLineEndings } from '../edits';
+import { uneditableReason } from '../fileFilters';
 import { writeFileIfUnchanged } from '../fileWrites';
 import { ToolUi, describeError, fail, ok, parseArgs, resolveWorkspacePath } from './common';
 
@@ -41,9 +42,8 @@ export async function executeWriteFile(call: ToolCall, ui: ToolUi): Promise<Tool
 			return fail(call, `Not a file: ${args.path}`);
 		}
 		const buffer = await fs.promises.readFile(target!);
-		if (isProbablyBinary(buffer)) {
-			return fail(call, `${args.path} appears to be a binary file; refusing to overwrite it.`);
-		}
+		const reason = uneditableReason(buffer);
+		if (reason) return fail(call, `Refusing to overwrite ${args.path}: ${reason}`);
 		original = buffer.toString('utf8');
 	} catch (err) {
 		// File doesn't exist yet — that's fine for write_file (create mode).
@@ -53,7 +53,14 @@ export async function executeWriteFile(call: ToolCall, ui: ToolUi): Promise<Tool
 		}
 	}
 
-	const diff = buildUnifiedDiff(original ?? '', args.content, args.path, EDIT_FILE_MAX_DIFF_LINES);
+	// Models write \n; without this, git would show every line of a Windows
+	// file as changed.
+	const content = original === null ? args.content : matchLineEndings(args.content, original);
+	if (content === original && args.content !== original) {
+		return fail(call, `The new content of ${args.path} differs only in its line endings, which write_file keeps as they are. Do not retry. The user can change them by clicking CRLF or LF in VS Code's status bar.`);
+	}
+
+	const diff = buildUnifiedDiff(original ?? '', content, args.path, EDIT_FILE_MAX_DIFF_LINES);
 
 	// Show the diff and wait for the user's decision.
 	const approved = await ui.requestApproval({
@@ -72,13 +79,13 @@ export async function executeWriteFile(call: ToolCall, ui: ToolUi): Promise<Tool
 	// Re-verify before writing: the file may have changed while the user
 	// was reviewing the diff. Refuse rather than clobber.
 	try {
-		const outcome = await writeFileIfUnchanged(target!, original, args.content);
+		const outcome = await writeFileIfUnchanged(target!, original, content);
 		if (outcome === 'changed') {
 			return fail(call, `${args.path} was modified while you were reviewing the diff; the write was not applied. Re-read the file and retry.`);
 		}
 		return ok(call, original !== null
-				? `Wrote ${args.path} (${args.content.length} bytes).`
-				: `Created ${args.path} (${args.content.length} bytes).`);
+				? `Wrote ${args.path} (${content.length} bytes).`
+				: `Created ${args.path} (${content.length} bytes).`);
 	} catch (err) {
 		const message = describeError(err);
 		return fail(call, `Failed to write ${args.path}: ${message}`);
