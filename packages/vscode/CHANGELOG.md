@@ -10,6 +10,9 @@
 - Fixed: edits covering several lines failed in files with Windows line endings.
 - Fixed: rewriting a whole file with Windows line endings changed them all, so git
   showed every line as changed.
+- Fixed: one search could fill the model's whole context, for example by matching a
+  minified file. Long lines are now cut to the part around the match, and results
+  stop at 20,000 characters.
 
 ## 0.1.1
 

@@ -200,6 +200,12 @@ export const GREP_TOOL: ToolDefinition = {
 /** Maximum number of matching lines the grep tool will return. */
 export const GREP_MAX_MATCHES = 200;
 
+/** Longer matching lines are cut to this many characters around the match. */
+export const GREP_MAX_LINE_CHARS = 300;
+
+/** Maximum characters of matching lines the grep tool will return in all. */
+export const GREP_MAX_TOTAL_CHARS = 20_000;
+
 /** Maximum file size (bytes) grep will scan. Larger files are skipped. */
 export const GREP_MAX_FILE_BYTES = 1024 * 1024;
 

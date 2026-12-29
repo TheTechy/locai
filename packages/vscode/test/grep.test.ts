@@ -57,7 +57,7 @@ test('rejects an invalid pattern', () => {
 
 // ---- searching a folder -------------------------------------------------------
 
-const LIMITS = { maxMatches: 200, maxFileBytes: 1024 * 1024 };
+const LIMITS = { maxMatches: 200, maxFileBytes: 1024 * 1024, maxLineChars: 300, maxTotalChars: 20_000 };
 
 /** Creates files under a fresh temp folder; returns its path. */
 function workspace(files: Record<string, string | Buffer>): string {
@@ -96,7 +96,7 @@ test('counts binary and oversized files as skipped', async () => {
 		'big.txt': 'foo'.repeat(100),
 	});
 
-	const result = await searchFiles(root, root, compileGrepPattern('foo'), { maxMatches: 200, maxFileBytes: 50 });
+	const result = await searchFiles(root, root, compileGrepPattern('foo'), { ...LIMITS, maxFileBytes: 50 });
 
 	assert.deepEqual(result.matches, ['a.txt:1: foo']);
 	assert.equal(result.skippedBinary, 1);
@@ -106,9 +106,70 @@ test('counts binary and oversized files as skipped', async () => {
 test('stops at the match limit', async () => {
 	const root = workspace({ 'a.txt': 'foo\nfoo\nfoo\nfoo' });
 
-	const result = await searchFiles(root, root, compileGrepPattern('foo'), { maxMatches: 2, maxFileBytes: 1024 });
+	const result = await searchFiles(root, root, compileGrepPattern('foo'), { ...LIMITS, maxMatches: 2 });
 
 	assert.equal(result.matches.length, 2);
+	assert.equal(result.capped, true);
+});
+
+test('a long line is cut to the part around the match', async () => {
+	const root = workspace({ 'min.js': 'a'.repeat(400_000) + 'needle' + 'b'.repeat(400_000) });
+
+	const result = await searchFiles(root, root, compileGrepPattern('needle'), LIMITS);
+
+	const [match] = result.matches;
+	assert.match(match, /^min\.js:1: …a+needleb+…$/);
+	assert.ok(match.length <= 'min.js:1: '.length + 300 + 2, `${match.length} characters`);
+	assert.equal(result.shortened, 1);
+});
+
+test('a long line matching at its start or end is only marked where it was cut', async () => {
+	const root = workspace({ 'a.txt': 'needle' + 'b'.repeat(1000), 'b.txt': 'a'.repeat(1000) + 'needle' });
+
+	const result = await searchFiles(root, root, compileGrepPattern('needle'), LIMITS);
+
+	const [first, last] = result.matches.sort();
+	assert.match(first, /^a\.txt:1: needleb+…$/);
+	assert.match(last, /^b\.txt:1: …a+needle$/);
+});
+
+test('a match longer than the line limit is cut too', async () => {
+	const root = workspace({ 'a.txt': 'a'.repeat(5000) });
+
+	const result = await searchFiles(root, root, compileGrepPattern('a+'), LIMITS);
+
+	assert.equal(result.matches[0], `a.txt:1: ${'a'.repeat(300)}…`);
+});
+
+test('cutting a line never leaves half an emoji', async () => {
+	// Half of one is invalid text, which a server may refuse to read.
+	for (const offset of ['', 'x']) {
+		const root = workspace({ 'a.txt': offset + '🎉'.repeat(500) + 'needle' + '🎉'.repeat(500) });
+
+		const result = await searchFiles(root, root, compileGrepPattern('needle'), LIMITS);
+
+		assert.doesNotMatch(result.matches[0], /\p{Surrogate}/u);
+	}
+});
+
+test('lines within the limit are returned whole', async () => {
+	const line = 'foo'.padEnd(300, '.');
+	const root = workspace({ 'a.txt': line });
+
+	const result = await searchFiles(root, root, compileGrepPattern('foo'), LIMITS);
+
+	assert.deepEqual(result.matches, [`a.txt:1: ${line}`]);
+	assert.equal(result.shortened, 0);
+	assert.equal(result.capped, false);
+});
+
+test('stops at the total length limit, keeping whole matches', async () => {
+	const root = workspace({ 'a.txt': 'foo\n'.repeat(100) });
+
+	const result = await searchFiles(root, root, compileGrepPattern('foo'), { ...LIMITS, maxTotalChars: 60 });
+
+	assert.deepEqual(result.matches, ['a.txt:1: foo', 'a.txt:2: foo', 'a.txt:3: foo', 'a.txt:4: foo']);
+	assert.equal(result.capped, true);
 });
 
 test('searches a single file target', async () => {

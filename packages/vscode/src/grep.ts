@@ -39,14 +39,40 @@ export interface SearchLimits {
 	maxMatches: number;
 	/** Files larger than this are skipped. */
 	maxFileBytes: number;
+	/** Longer lines are cut to the part around the match. */
+	maxLineChars: number;
+	maxTotalChars: number;
 }
 
 export interface SearchResult {
 	/** "path:line: text", path relative to the workspace root. */
 	matches: string[];
+	/** The search stopped at a limit, so there may be more matches. */
+	capped: boolean;
+	/** How many matching lines were cut. */
+	shortened: number;
 	skippedBinary: number;
 	skippedLarge: number;
 	skippedUnreadable: number;
+}
+
+/**
+ * `line`, or the part around its first match if it is over `maxChars`, with
+ * "…" where it was cut. One line of a minified file can be longer than the
+ * model's whole context.
+ */
+function excerpt(line: string, regex: RegExp, maxChars: number): string {
+	if (line.length <= maxChars) return line;
+	const match = regex.exec(line);
+	const matchStart = match?.index ?? 0;
+	const spare = Math.max(0, maxChars - (match?.[0].length ?? 0));
+	const start = Math.min(Math.max(0, matchStart - Math.floor(spare / 2)), line.length - maxChars);
+	const end = start + maxChars;
+	const part = line
+		.slice(start, end)
+		// Half an emoji is invalid text, which a server may refuse to read.
+		.replace(/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/g, '');
+	return (start > 0 ? '…' : '') + part + (end < line.length ? '…' : '');
 }
 
 /**
@@ -63,7 +89,15 @@ export async function searchFiles(
 	regex: RegExp,
 	limits: SearchLimits
 ): Promise<SearchResult> {
-	const result: SearchResult = { matches: [], skippedBinary: 0, skippedLarge: 0, skippedUnreadable: 0 };
+	const result: SearchResult = {
+		matches: [],
+		capped: false,
+		shortened: 0,
+		skippedBinary: 0,
+		skippedLarge: 0,
+		skippedUnreadable: 0,
+	};
+	let totalChars = 0;
 	const stat = await fs.promises.stat(target);
 	const files: string[] = [];
 
@@ -95,7 +129,6 @@ export async function searchFiles(
 	}
 
 	for (const file of files) {
-		if (result.matches.length >= limits.maxMatches) break;
 		if (resolveInsideRoot(root, file) === null) continue;
 		let buffer: Buffer;
 		try {
@@ -119,8 +152,19 @@ export async function searchFiles(
 
 		const rel = path.relative(root, file);
 		for (const match of findMatchingLines(buffer.toString('utf8'), regex)) {
-			result.matches.push(`${rel}:${match.lineNumber}: ${match.text.trim()}`);
-			if (result.matches.length >= limits.maxMatches) break;
+			const text = excerpt(match.text, regex, limits.maxLineChars);
+			const line = `${rel}:${match.lineNumber}: ${text.trim()}`;
+			totalChars += line.length + 1;
+			if (totalChars > limits.maxTotalChars) {
+				result.capped = true;
+				return result;
+			}
+			result.matches.push(line);
+			if (text !== match.text) result.shortened++;
+			if (result.matches.length >= limits.maxMatches) {
+				result.capped = true;
+				return result;
+			}
 		}
 	}
 	return result;
