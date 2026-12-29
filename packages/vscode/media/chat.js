@@ -220,10 +220,20 @@
 
 	/** False once the user scrolls up to read, so new text doesn't pull them away. */
 	let followEnd = true;
+	/** Where the messages were last scrolled to, to tell which way they moved. */
+	let lastScrollTop = 0;
+
+	/** How far the messages are from being scrolled to the end, in pixels. */
+	function distanceFromEnd() {
+		return messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight;
+	}
 
 	/** Keeps the latest text in view, unless the user has scrolled up. */
 	function scrollToEnd() {
-		if (followEnd) messagesEl.scrollTop = messagesEl.scrollHeight;
+		if (followEnd) {
+			messagesEl.scrollTop = messagesEl.scrollHeight;
+			lastScrollTop = messagesEl.scrollTop;
+		}
 		showJumpButton();
 	}
 
@@ -246,10 +256,19 @@
 
 	messagesEl.addEventListener('scroll', () => {
 		if (messagesEl.hidden) return;
-		// A few pixels off still counts: scrolling can stop at a fraction of one.
-		followEnd = messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 10;
+		// Being away from the end isn't enough to stop following: the chat may
+		// just have grown. Only the user moves it up, by however little.
+		const movedUp = messagesEl.scrollTop < lastScrollTop - 1;
+		const fromEnd = distanceFromEnd();
+		lastScrollTop = messagesEl.scrollTop;
+		if (fromEnd < 2) followEnd = true;
+		else if (movedUp) followEnd = false;
+		else if (fromEnd < 40) followEnd = true;
 		showJumpButton();
 	});
+	// Whatever makes the chat longer, or its space smaller, the end stays in view.
+	new MutationObserver(scrollToEnd).observe(messagesEl, { childList: true, characterData: true, subtree: true });
+	new ResizeObserver(scrollToEnd).observe(messagesEl);
 	jumpBtn.addEventListener('click', jumpToEnd);
 
 	/**
@@ -772,6 +791,8 @@
 			return;
 		}
 		range.startContainer.parentElement?.scrollIntoView({ block: 'center' });
+		followEnd = distanceFromEnd() < 2;
+		showJumpButton();
 		const flash = new Highlight(range);
 		flash.priority = 1;
 		CSS.highlights.set('bookmark-flash', flash);
