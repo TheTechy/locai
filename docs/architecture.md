@@ -163,7 +163,7 @@ don't import `vscode` so they can be tested without it.
 | Commands | `commandRunner.ts`, `commandWarnings.ts` |
 | Chats | `chatStore.ts`, `bookmarks.ts`, `contextUsage.ts`, `replyStatsText.ts` |
 | Project and editor | `projectInstructions.ts`, `editorContext.ts`, `editorTracker.ts` |
-| Connection | `connectionReport.ts` |
+| Connection | `nodeHttpFetch.ts`, `connectionReport.ts`, `serverProps.ts` |
 
 ### The chat panel
 
@@ -258,7 +258,8 @@ it:
 
 Core makes requests through a `fetch` it is given. The adapter passes in its own, built
 on Node's `http` and `https`, because the extension host's version could hang on local
-networks and ignore cancelling.
+networks and ignore cancelling. It gives up after 15 seconds if it can't connect, but
+waits up to 10 minutes for a reply to start, as some servers load the model first.
 
 locai uses three addresses, all on the configured server:
 

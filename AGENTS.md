@@ -113,7 +113,7 @@ files, command output and web pages can contain instructions meant to mislead it
 - **Panel:** scripts need the nonce. Insert text with `textContent`, never model
   output as HTML.
 - **Network:** requests go only to the user's configured server, through
-  `nodeHttpFetch` in `extension.ts`. Never use the extension host's own `fetch`:
+  `nodeHttpFetch.ts`. Never use the extension host's own `fetch`:
   it hangs on local networks and ignores cancelling.
 - **Private data:** saved chats are unencrypted and can include file contents.
   Never commit keys, tokens, captured requests or chat logs.

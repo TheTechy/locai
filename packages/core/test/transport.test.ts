@@ -255,3 +255,20 @@ test('a network error with an empty message still says what failed', async () =>
 
 	await assert.rejects(stream.next(), /no-such-host.*ENOTFOUND/);
 });
+
+test('a server that takes minutes to load a model is waited for', async (t) => {
+	t.mock.timers.enable({ apis: ['setTimeout'] });
+	let respond!: (res: Response) => void;
+	const slowFetch = ((_url: unknown, init?: RequestInit) =>
+		new Promise<Response>((resolve, reject) => {
+			respond = resolve;
+			init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+		})) as typeof fetch;
+	const stream = streamChatCompletion({ endpoint: 'http://localhost:8080', fetch: slowFetch }, { messages: [], model: 'm' });
+
+	const first = stream.next();
+	t.mock.timers.tick(5 * 60_000);
+	respond(new Response(delta({ content: 'loaded' })));
+
+	assert.deepEqual((await first).value, { done: false, content: 'loaded' });
+});

@@ -4,6 +4,8 @@
 
 - Attach images, such as a screenshot of a bug, for models that can see them: paste,
   drag them in or use the + button.
+- Fixed: locai gave up if the server took over 15 seconds to start replying, for
+  example while it loaded a model. It now waits up to 10 minutes; Stop still works.
 
 ## 0.1.2
 

@@ -80,12 +80,11 @@ export interface TransportOptions {
 	headers?: Record<string, string>;
 	fetch?: typeof fetch;
 	/**
-	 * Milliseconds to wait for the server's response headers before aborting.
-	 * Guards against hung connections (firewalls, sleeping servers) that would
-	 * otherwise leave the UI spinning forever. Defaults to 15s. Does not bound
-	 * total stream duration — a slow-but-alive generation is fine.
+	 * Milliseconds to wait for the server to start replying. Defaults to 10
+	 * minutes: some servers load the model first, which can take minutes. A
+	 * server that can't be reached should be caught sooner, by `fetch`.
 	 */
-	connectTimeoutMs?: number;
+	responseTimeoutMs?: number;
 }
 
 /**
@@ -98,12 +97,12 @@ export async function* streamChatCompletion(
 ): AsyncGenerator<TransportChunk, void, void> {
 	const doFetch = opts.fetch ?? globalThis.fetch;
 	const url = joinEndpoint(opts.endpoint);
-	const connectTimeoutMs = opts.connectTimeoutMs ?? 15_000;
+	const responseTimeoutMs = opts.responseTimeoutMs ?? 10 * 60_000;
 
-	// Combine the caller's abort signal with a connect-timeout abort so a
-	// hung TCP connection surfaces as an error instead of an infinite spinner.
+	// Combine the caller's abort signal with a timeout, so a server that never
+	// replies surfaces as an error instead of an infinite spinner.
 	const controller = new AbortController();
-	const timeout = setTimeout(() => controller.abort(), connectTimeoutMs);
+	const timeout = setTimeout(() => controller.abort(), responseTimeoutMs);
 	// The caller's cancel must reach the request for the whole stream, not
 	// just until headers arrive, or a cancelled reply keeps generating.
 	const onExternalAbort = () => controller.abort();
@@ -137,7 +136,7 @@ export async function* streamChatCompletion(
 			// errors so the UI can show something useful.
 			if (controller.signal.aborted && !req.signal?.aborted) {
 				throw new Error(
-					`LLM endpoint did not respond within ${connectTimeoutMs / 1000}s (${url}). Is the server running and reachable?`
+					`LLM endpoint did not start replying within ${responseTimeoutMs / 60_000} minutes (${url}). Is the server still working?`
 				);
 			}
 			// A cancel is handled by the caller; leave it as it is.
