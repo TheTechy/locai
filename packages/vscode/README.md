@@ -23,6 +23,8 @@ server you choose.
   failed and try again.
 - **Shows every change.** File edits appear as diffs and commands appear in full. By
   default, both wait for your approval.
+- **Looks at images.** Paste, drop or attach a screenshot of a bug, if your model can see
+  images. With llama.cpp, start the server with the model's `--mmproj` file too.
 - **Lets you choose how much to allow.** Approve everything, let file edits go ahead, or
   have the model plan without changing anything.
 - **Follows your project's rules.** Put an `AGENTS.md` in the project's top folder and

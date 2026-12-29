@@ -231,7 +231,7 @@ To install your own build, then **reload the VS Code window**:
 
 ```
 npm run package -w locai-vscode
-code --install-extension packages/vscode/locai-vscode-0.1.2.vsix --force
+code --install-extension packages/vscode/locai-vscode-0.2.0.vsix --force
 ```
 
 If your terminal can't find `code`, open the Command Palette in VS Code and run
