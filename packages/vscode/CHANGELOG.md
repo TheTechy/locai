@@ -11,6 +11,9 @@
   the model again, up to twice, before giving up.
 - Fixed: locai ignored changes you hadn't saved. The model now reads and searches what
   you see in the editor, and can't edit, move or delete a file until you've saved it.
+- Fixed: finding files by name could freeze VS Code's extensions for seconds on an
+  awkward pattern, failed if one folder couldn't be read, and said results were cut
+  short when they weren't.
 
 ## 0.2.0
 

@@ -72,3 +72,12 @@ test('[!x] matches any one character except x, but never a folder separator', ()
 	assert.deepEqual(matching('[!a].ts', ['a.ts', 'b.ts', 'c.ts']), ['b.ts', 'c.ts']);
 	assert.deepEqual(matching('src[!x]a.ts', ['src/a.ts', 'srcya.ts']), ['srcya.ts']);
 });
+
+test('a pattern with many stars is still quick on a long name', () => {
+	const name = 'a'.repeat(200);
+	const started = performance.now();
+	for (const pattern of ['*a'.repeat(20) + 'b', '**a'.repeat(20) + 'b', '{*,*a}'.repeat(20) + 'b', '**/'.repeat(20) + 'b']) {
+		assert.deepEqual(matching(pattern, [name, `${name}/${name}`, `${name}b`]).includes(name), false);
+	}
+	assert.ok(performance.now() - started < 1000);
+});
