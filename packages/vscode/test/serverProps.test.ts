@@ -78,3 +78,41 @@ test("a server that can't be reached is not asked twice", async () => {
 	await assert.rejects(askServerProps('http://host:8080', 'm', down), /ECONNREFUSED/);
 	assert.equal(asked, 1);
 });
+
+// LM Studio 0.4 answers 200 even where it has nothing.
+const LM_STUDIO = (...models: unknown[]) => ({
+	'/props': { error: 'Unexpected endpoint or method. (GET /props)' },
+	'/api/ps': { error: 'Unexpected endpoint or method. (GET /api/ps)' },
+	'/api/v1/models': { models },
+});
+const lmModel = (key: string, loaded: Record<string, number>, type = 'llm') => ({
+	type,
+	key,
+	max_context_length: 131072,
+	loaded_instances: Object.entries(loaded).map(([id, context_length]) => ({ id, config: { context_length } })),
+});
+const lmStudioSize = async (model: string, ...models: unknown[]) =>
+	(await askServerProps('http://host:1234', model, server(LM_STUDIO(...models)).doFetch)).contextWindow;
+
+test("LM Studio's context size is the one the model was loaded with, whichever name is used", async () => {
+	const models = [lmModel('qwen', {}), lmModel('nomic', { nomic: 2048 }, 'embedding'), lmModel('gemma-4', { mine: 32768 })];
+	// With no name, or one it doesn't have, LM Studio uses the loaded model.
+	for (const model of ['mine', 'gemma-4', '', 'nope']) {
+		assert.equal(await lmStudioSize(model, ...models), 32768, model);
+	}
+});
+
+test('each of several models loaded in LM Studio has its own size', async () => {
+	const models = [lmModel('gemma-4', { a: 32768, b: 8192 }), lmModel('qwen', { qwen: 4096 })];
+	assert.equal(await lmStudioSize('a', ...models), 32768);
+	assert.equal(await lmStudioSize('b', ...models), 8192);
+	assert.equal(await lmStudioSize('qwen', ...models), 4096);
+});
+
+test("LM Studio's size is unknown if the model isn't loaded, or it isn't clear which would answer", async () => {
+	const two = lmModel('gemma-4', { a: 32768, b: 8192 });
+	assert.equal(await lmStudioSize('qwen', lmModel('qwen', {}), lmModel('gemma-4', { mine: 32768 })), undefined);
+	assert.equal(await lmStudioSize('gemma-4', two), undefined);
+	assert.equal(await lmStudioSize('', two), undefined);
+	assert.equal(await lmStudioSize('', null, { key: 'odd' }), undefined);
+});

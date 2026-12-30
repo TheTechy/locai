@@ -196,7 +196,7 @@
 				"locai.contextWindow": {
 					"type": "number",
 					"default": 0,
-					"markdownDescription": "Total context window size in tokens, shown next to the model name and used by `#locai.autoCompactAt#`. It doesn't change the server's own limit, so enter the size your server was started with. 0 (default) = ask the server, which works with llama.cpp and with Ollama once it has replied."
+					"markdownDescription": "Total context window size in tokens, shown next to the model name and used by `#locai.autoCompactAt#`. It doesn't change the server's own limit, so enter the size your server was started with. 0 (default) = ask the server, which works with llama.cpp, and with Ollama and LM Studio once they have loaded the model."
 				},
 				"locai.autoCompactAt": {
 					"type": "integer",

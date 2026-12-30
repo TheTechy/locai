@@ -265,14 +265,14 @@ on Node's `http` and `https`, because the extension host's version could hang on
 networks and ignore cancelling. It gives up after 15 seconds if it can't connect, but
 waits up to 10 minutes for a reply to start, as some servers load the model first.
 
-locai uses four addresses, all on the configured server:
+locai uses five addresses, all on the configured server:
 
 | Address | Used for |
 |---|---|
 | `/v1/chat/completions` | Chatting and compacting |
 | `/v1/models` | The connection test, and offering a choice of models |
 | `/props` | Finding the context size and whether the model can see images, before each message (llama.cpp) |
-| `/api/ps` | Finding the context size if `/props` doesn't say (Ollama). With other servers, set `locai.contextWindow` |
+| `/api/ps`, `/api/v1/models` | Finding the context size if `/props` doesn't say (Ollama, LM Studio). With other servers, set `locai.contextWindow` |
 
 If the server is on another computer, the conversation and any file contents in it are
 sent there. Commands the user approves can also use the network.

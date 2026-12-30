@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-- Fixed: with Ollama, locai didn't know the context size, so long chats weren't
-  compacted and Ollama silently dropped their oldest messages. locai now shows the
+- Fixed: with Ollama and LM Studio, locai didn't know the context size, so long chats
+  weren't compacted and silently lost earlier messages. locai now shows the
   size after the first reply, and compacts as it does with llama.cpp.
 - If the server needs a model name, or doesn't have the one you set, locai now says so
   and lets you choose from the server's models.
