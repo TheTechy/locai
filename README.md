@@ -14,9 +14,8 @@ to the server you choose.
 
 ![locai runs a project's failing tests, proposes a one-line fix, and runs the tests again once it's accepted](docs/locai-demo.gif)
 
-> **Early version.** locai is developed and tested on macOS with llama.cpp. It
-> should work with other OpenAI-compatible servers, such as Ollama and LM
-> Studio, but they haven't been tested. It hasn't been tested on Windows either,
+> **Tested on macOS** with llama.cpp, Ollama and LM Studio. It should work with other
+> OpenAI-compatible servers too. The panel and commands haven't been tested on Windows,
 > where locai won't warn you about risky Windows commands such as `del`.
 
 ## What it does
@@ -238,7 +237,7 @@ To install your own build, then **reload the VS Code window**:
 
 ```
 npm run package -w locai-vscode
-code --install-extension packages/vscode/locai-vscode-0.2.0.vsix --force
+code --install-extension packages/vscode/locai-vscode-1.0.0.vsix --force
 ```
 
 If your terminal can't find `code`, open the Command Palette in VS Code and run

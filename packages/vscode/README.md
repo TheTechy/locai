@@ -12,10 +12,9 @@ server you choose.
 
 ![locai runs a project's failing tests, proposes a one-line fix, and runs the tests again once it's accepted](https://raw.githubusercontent.com/TheTechy/locai/main/docs/locai-demo.gif)
 
-> **Preview.** locai is developed and tested on macOS with llama.cpp. It should work
-> with other OpenAI-compatible servers, such as Ollama and LM Studio, but they haven't
-> been tested. It hasn't been tested on Windows either, where locai won't warn you
-> about risky Windows commands such as `del`.
+> **Tested on macOS** with llama.cpp, Ollama and LM Studio. It should work with other
+> OpenAI-compatible servers too. The panel and commands haven't been tested on Windows,
+> where locai won't warn you about risky Windows commands such as `del`.
 
 ## What it does
 

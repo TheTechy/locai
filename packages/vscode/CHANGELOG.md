@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 1.0.0
+
+The first stable release, now tested with Ollama and LM Studio as well as llama.cpp, and
+with VS Code 1.90, the oldest version it supports.
 
 - Fixed: with Ollama and LM Studio, locai didn't know the context size, so long chats
   weren't compacted and silently lost earlier messages. locai now shows the

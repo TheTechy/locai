@@ -3,9 +3,8 @@
 	"displayName": "locai: Local Coding Agent",
 	"description": "A coding agent for VS Code that runs on your own local model.",
 	"icon": "media/icon.png",
-	"version": "0.2.0",
+	"version": "1.0.0",
 	"publisher": "veylas",
-	"preview": true,
 	"license": "MIT",
 	"homepage": "https://thetechy.github.io/locai/",
 	"repository": {
