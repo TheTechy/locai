@@ -1,9 +1,9 @@
 {
 	"name": "locai-vscode",
 	"displayName": "locai: Local Coding Agent",
-	"description": "A coding agent for VS Code that runs on your own local model.",
+	"description": "A coding agent for VS Code that runs on your own local LLM, with Ollama, llama.cpp or LM Studio.",
 	"icon": "media/icon.png",
-	"version": "1.0.0",
+	"version": "1.1.0",
 	"publisher": "veylas",
 	"license": "MIT",
 	"homepage": "https://thetechy.github.io/locai/",
@@ -31,7 +31,18 @@
 		"lm studio",
 		"openai-compatible",
 		"offline",
-		"privacy"
+		"privacy",
+		"ai",
+		"llm",
+		"local ai",
+		"ai agent",
+		"local coding agent",
+		"code assistant",
+		"chat",
+		"self-hosted",
+		"gguf",
+		"qwen",
+		"gemma"
 	],
 	"main": "./dist/extension.js",
 	"activationEvents": [
