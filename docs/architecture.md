@@ -40,6 +40,13 @@ Three decisions shape the rest:
 
 ## What happens when you send a message
 
+Here is the simplest case: you say "Hi" and the model answers without using a tool. Only
+the main steps are shown. In both pictures on this page, "Extension" is the adapter.
+
+![The path of a message. Out: send, handleSend, runTurn, buildSystemPrompt, streamChatCompletion and nodeHttpFetch, to the model server. Back: parseSSE, emit token, postMessage and renderMarkdown. Then finish and saveCurrentChat.](message-flow.webp)
+
+With tools, the middle part repeats until the model has what it needs:
+
 ```mermaid
 sequenceDiagram
     actor User
@@ -69,6 +76,12 @@ sequenceDiagram
     Core-->>Adapter: done, then settled
     Adapter->>Adapter: Saves the chat
 ```
+
+This example is a bug fix that went round the loop with `read_file`, `edit_file` and
+`terminal`, in Manual mode. The tool boxes show the last of them, `terminal`. A tool that
+doesn't need approval goes straight from its handler to doing the work.
+
+![The agent loop. Your message passes through handleSend once, on its way to runTurn. runTurn adds to the chat, streamChatCompletion sends it to the model, and the model picks a tool. toolExecutor runs it, renderApproval waits for the user, and the result goes back to runTurn. When the model asks for no more tools, finish ends the reply.](tool-loop.webp)
 
 The loop is `runTurn` in [client.ts](../packages/core/src/client.ts). Some details matter
 if you change it:
