@@ -151,7 +151,8 @@ export function activate(context: vscode.ExtensionContext): void {
 		vscode.commands.registerCommand('locai.cancelRequest', () => {
 			client?.cancel();
 		}),
-		vscode.commands.registerCommand('locai.testConnection', () => runConnectionTest())
+		vscode.commands.registerCommand('locai.testConnection', () => runConnectionTest()),
+		createStatusBarButton()
 	);
 
 	// Rebuilds the panel if it was open when VS Code last closed. Needs the
@@ -169,6 +170,9 @@ export function activate(context: vscode.ExtensionContext): void {
 	// Re-apply settings (endpoint/model/system prompt) when they change.
 	context.subscriptions.push(
 		vscode.workspace.onDidChangeConfiguration((e) => {
+			// locai loads in every window. Until the chat is opened in this one,
+			// it has nothing to update and no reason to contact the server.
+			if (!client) return;
 			if (e.affectsConfiguration('locai')) {
 				applySettings();
 				panel?.webview.postMessage({ type: 'settingsChanged' });
@@ -191,6 +195,17 @@ export async function deactivate(): Promise<void> {
 	await chatStore?.idle();
 	client = null;
 	panel = null;
+}
+
+/** Opens the chat, or brings it to the front. Needs onStartupFinished in package.json to show from the start. */
+function createStatusBarButton(): vscode.StatusBarItem {
+	const button = vscode.window.createStatusBarItem('locai.openChat', vscode.StatusBarAlignment.Right);
+	button.name = 'locai';
+	button.text = '$(locai-logo) locai';
+	button.tooltip = 'Open locai chat';
+	button.command = 'locai.openChat';
+	button.show();
+	return button;
 }
 
 function openChat(context: vscode.ExtensionContext): void {

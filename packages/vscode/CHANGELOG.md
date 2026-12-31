@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Open the chat from the **locai** button in the status bar.
+
 ## 1.0.0
 
 The first stable release, now tested with Ollama and LM Studio as well as llama.cpp, and

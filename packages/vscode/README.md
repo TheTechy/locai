@@ -41,7 +41,8 @@ only chat. For example, with llama.cpp:
 llama-server -m your-model.gguf --jinja -c 32768
 ```
 
-**2. Open locai.** Open the Command Palette and run **locai: Open Chat**.
+**2. Open locai.** Click **locai** in the status bar, or run **locai: Open Chat**
+from the Command Palette.
 
 **3. Connect.** If your server isn't at `http://localhost:8080`, click the settings icon
 under the message box and change **Endpoint**:

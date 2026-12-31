@@ -35,9 +35,19 @@
 	],
 	"main": "./dist/extension.js",
 	"activationEvents": [
+		"onStartupFinished",
 		"onWebviewPanel:locai.chat"
 	],
 	"contributes": {
+		"icons": {
+			"locai-logo": {
+				"description": "locai logo",
+				"default": {
+					"fontPath": "./media/icon.woff",
+					"fontCharacter": "\\E001"
+				}
+			}
+		},
 		"commands": [
 			{
 				"command": "locai.openChat",

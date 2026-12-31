@@ -60,7 +60,8 @@ To build it yourself instead, see [Developing locai](#developing-locai).
 
 ### 3. Connect
 
-Open the Command Palette and run **locai: Open Chat**. If your server isn't at
+Click **locai** in the status bar, or run **locai: Open Chat** from the Command
+Palette. If your server isn't at
 `http://localhost:8080`, click the settings icon under the message box and
 change **Endpoint**:
 
